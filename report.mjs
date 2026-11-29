@@ -1,11 +1,11 @@
 import {compareSession} from './adherence.mjs';
 import {weatherCompare} from './weather.mjs';
-import {evaluate} from './evaluation.mjs';
+import {evaluate,independentHistory} from './evaluation.mjs';
 import {match} from './route.mjs';
 const f=Number.isFinite;
 export function report(r,history=[],weatherFor=null,session=null){
  const e=evaluate(r,history),s=r.summary??{}, bands=(r.bands??[]).filter(b=>b.seconds>=120&&f(b.vamHr)&&b.vamHr>0);
- const previous=history.filter(x=>Date.parse(x.date)<Date.parse(r.date));
+ const previous=independentHistory(history).filter(x=>Date.parse(x.date)<Date.parse(r.date));
  const peers=previous.filter(x=>match(r.route,x.route)&&f(x.summary?.hr)&&f(s.hr)&&Math.abs(x.summary.hr-s.hr)<=5);
  const referencePeers=weatherFor?peers.filter(x=>weatherCompare(weatherFor(r),weatherFor(x))==='Météo déclarée similaire'):[];
  const values=referencePeers.map(x=>evaluate(x).efficiency).filter(x=>f(x)&&x>0).sort((a,b)=>a-b);
