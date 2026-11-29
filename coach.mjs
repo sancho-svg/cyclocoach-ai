@@ -6,9 +6,14 @@ export function recommend(reports,{now,minutes=90,fatigue=null,pain=false,profil
  const week=recent.filter(r=>t-Date.parse(r.date)<7*day), last=recent[0];
  const hard=r=>r.cardiac?.coverage>=.8&&r.cardiac.zones.slice(3).reduce((s,z)=>s+z.seconds,0)/r.cardiac.validSeconds>=.15;
  const hours=week.reduce((s,r)=>s+r.summary.seconds/3600,0), hardCount=week.filter(hard).length;
+ const end=last?Date.parse(last.date)+1000*(last.summary.elapsed||last.summary.seconds):null;
+ const since=end===null?Infinity:Math.max(0,(t-end)/3600000);
+ const known=last?.cardiac?.coverage>=.8&&last.cardiac.validSeconds>0;
+ const long=last?.summary.seconds>=10800;
+ const recentLoad=last&&(since<8||(since<24&&(hard(last)||long||(!known&&last.summary.seconds>=7200)))||(since<16&&last.summary.seconds>=7200));
  const reasons=[];let type='endurance',duration=Math.min(minutes,90);
  if(pain||fatigue>=8||minutes<20){type='repos';duration=0;if(pain)reasons.push('Douleur inhabituelle déclarée.');if(fatigue>=8)reasons.push(`Fatigue élevée : ${fatigue}/10.`);if(minutes<20)reasons.push('Disponibilité inférieure à 20 minutes.');}
- else if(fatigue>=6||(last&&t-Date.parse(last.date)<day&&(hard(last)||last.summary.seconds>=7200))||hardCount>=3){type='récupération';duration=Math.min(minutes,45);if(fatigue>=6)reasons.push(`Fatigue effective : ${fatigue}/10.`);if(last&&t-Date.parse(last.date)<day&&(hard(last)||last.summary.seconds>=7200))reasons.push('Sortie commencée il y a moins de 24 h, longue ou intense.');if(hardCount>=3)reasons.push(`${hardCount} sorties intenses sur sept jours.`);}
+ else if(fatigue>=6||recentLoad||hardCount>=3){type='récupération';duration=Math.min(minutes,45);if(fatigue>=6)reasons.push(`Fatigue effective : ${fatigue}/10.`);if(recentLoad)reasons.push('Récupération selon le temps depuis la fin, la durée et la charge cardiaque de la dernière sortie.');if(hardCount>=3)reasons.push(`${hardCount} sorties intenses sur sept jours.`);}
  else {const steep=week.flatMap(r=>r.bands??[]).slice().filter(b=>labels.slice(4).includes(b.label)&&b.seconds>=120&&b.cadenceCoverage>=80&&b.below>=25);if(steep.length&&mode!=='free'){type='cadence';reasons.push('Cadence sous le seuil bas sur des pentes raides suffisamment documentées.');}else reasons.push('Endurance maîtrisée : pas de signal suffisamment documenté pour prescrire une intensité élevée.');if(goal==='cadence'&&type==='endurance'){type='cadence';reasons.push('Objectif personnel de cadence, sans hausse d’intensité.');}}
  if(fatigue===null)reasons.push('Fatigue non renseignée : prescription prudente.');
  const speeds=week.map(r=>r.summary.speed).filter(x=>Number.isFinite(x)&&x>0&&x<60).sort((a,b)=>a-b);const speed=speeds.length?speeds[Math.floor(speeds.length/2)]:null;
