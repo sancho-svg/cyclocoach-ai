@@ -76,3 +76,5 @@ main{padding:12px;max-width:960px}section{border:1px solid #dce5ef;border-radius
 }
 @media screen and (max-width:340px){nav button{font-size:10px}section{padding:10px}.profile-heart strong{font-size:20px}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation-duration:0.01ms!important;transition-duration:0.01ms!important}}
+
+nav button{touch-action:manipulation;user-select:none;-webkit-user-select:none}nav button>span{pointer-events:none}
