@@ -13,7 +13,7 @@ export function report(r,history=[],weatherFor=null,session=null){
  const coefficient=values.length>=3&&f(e.efficiency)&&e.efficiency>0?100*e.efficiency/median:null;
  const ranks=['km','gain','seconds'].map(key=>{const v=[r,...previous].map(x=>x.summary?.[key]).filter(f);return {key,rank:f(s[key])?1+v.filter(x=>x>s[key]).length:null,count:v.length}});
  const trend=[...peers,r].sort((a,b)=>Date.parse(a.date)-Date.parse(b.date)).map(x=>({date:x.date,speed:x.summary?.speed,efficiency:evaluate(x).efficiency}));
- return { ...e,coefficient,referenceCount:values.length,ranks,trend,globalScore:sessionScore(session,r),confidence:r.cardiac?.coverage>=.8&&r.quality?.accepted>=300?'partielle : mesures disponibles, pente estimée':'faible : couverture limitée',orientation:e.improvements.length?'Travailler la souplesse de pédalage sur les pentes signalées, en respectant la récupération.':'Consolider la régularité ; laisser le coach déterminer la charge selon la récupération.',bands};
+ return { ...e,coefficient,referenceCount:values.length,ranks,trend,globalScore:sessionScore(session,r),sportScore:sportScore(r,session,e),confidence:r.cardiac?.coverage>=.8&&r.quality?.accepted>=300?'partielle : mesures disponibles, pente estimée':'faible : couverture limitée',orientation:e.improvements.length?'Travailler la souplesse de pédalage sur les pentes signalées, en respectant la récupération.':'Consolider la régularité ; laisser le coach déterminer la charge selon la récupération.',bands};
 }
 
 // Provisional prescription adherence, not physiological performance.
@@ -23,4 +23,11 @@ export function sessionScore(session,r){
  if(rows.some(x=>x.status==='Non évaluable'))return null;
  const weights=[5,3,2];
  return rows.reduce((sum,x,i)=>sum+(x.status==='Dans la plage'?weights[i]:0),0);
+}
+
+// Objective-dependent descriptive score, never a fitness estimate.
+export function sportScore(r,session,e=evaluate(r)){
+ const plan=sessionScore(session,r);
+ if(plan===null||!session||session.type!=="cadence"||!Number.isFinite(e.score)||!session.cadenceTargets||!r.bands?.every((b,i)=>JSON.stringify(b.target)===JSON.stringify(session.cadenceTargets[i])))return null;
+ return (plan+e.score)/2;
 }

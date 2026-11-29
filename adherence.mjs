@@ -13,3 +13,12 @@ export function coachReview(sessions,rides){const seen=new Set(),metrics={durati
 
 export function validateExperiment(e){if(!e||!['1–2 %','3–4 %','5–6 %','7–8 %','9–10 %','11 % et +'].includes(e.label)||!Array.isArray(e.rpms)||e.rpms.length!==2||!e.rpms.every(n=>Number.isInteger(n)&&n>=30&&n<=150)||e.rpms[1]-e.rpms[0]<3)throw Error('Protocole expérimental invalide');return {label:e.label,rpms:e.rpms};}
 export function experimentReview(s,r){if(!s.experiment)return null;if(Date.parse(s.created)>Date.parse(r.date))return 'Prescription rétrospective : expérience non évaluable.';const e=validateExperiment(s.experiment),i=['0 %','1–2 %','3–4 %','5–6 %','7–8 %','9–10 %','11 % et +'].indexOf(e.label);const times=e.rpms.map(rpm=>(r.lab?.[i]??[]).reduce((sum,q)=>sum+Object.values(q.fine??{}).filter(f=>Math.abs(f.rpm-rpm)<=1).reduce((a,f)=>a+f.seconds,0),0));return `Cadences ${e.rpms.join(' / ')} tr/min : ${times.map(t=>Math.round(t)+' s').join(' / ')} observées à ±1 tr/min avec FC valide. ${times.some(t=>t<120)?'Exposition insuffisante.':'Exposition minimale observée.'} Ordre des passages, récupération et identité du tronçon non vérifiés : aucun vainqueur scientifique déduit.`;}
+
+// Only identical, unlinked prescriptions created within one minute are candidates.
+export function cleanSessionDuplicates(rows){
+ const sorted=[...validateSessions(rows)].sort((a,b)=>a.created.localeCompare(b.created));
+ const kept=[];let removed=0;
+ const key=s=>JSON.stringify([s.day??null,s.type,s.minutes,s.km,s.gain,s.hr,s.cadenceTargets??null,s.reasons??null,s.experiment??null]);
+ for(const s of sorted){const prev=kept.findLast(x=>!x.rideId&&!s.rideId&&key(x)===key(s)&&x.created.slice(0,10)===s.created.slice(0,10)&&Date.parse(s.created)-Date.parse(x.created)<=60000);if(prev){removed++;continue;}kept.push(s);}
+ return {sessions:kept,removed};
+}
