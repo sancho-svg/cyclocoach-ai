@@ -1,11 +1,11 @@
 import {signature} from './route.mjs';
 import {readFIT,records} from './fit.mjs';
 import {analyze} from './sport.mjs';
-export function advanced(buffer,profile={rest:60,max:180,threshold:160}){
- const base=analyze(buffer),r=records(readFIT(buffer));
+export function advanced(buffer,profile={rest:60,max:180,threshold:160},targets=undefined){
+ const base=analyze(buffer,targets),r=records(readFIT(buffer));
  const limits=[.6,.7,.8,.9,.95,1].map(x=>Math.round(profile.rest+x*(profile.max-profile.rest)));
  const zones=limits.map((upper,i)=>({upper,lower:i?limits[i-1]+1:0,seconds:0}));let valid=0,effort=0,paired=0,meters=0,hrsum=0;const climbs=[];let c=null;
- function finish(){if(c&&c.gain>=20&&c.distance>=300&&c.seconds>=60)climbs.push({...c,grade:100*c.gain/c.distance,vam:3600*c.gain/c.seconds,hr:c.hrTime?c.hrSum/c.hrTime:null});c=null;}
+ function finish(){if(c&&c.gain>=20&&c.distance>=300&&c.seconds>=60){const points=r.filter(p=>p.time>=c.start&&p.time<=c.end&&Number.isFinite(p.lat)&&Number.isFinite(p.lon));const gps=points.length>=10?Array.from({length:11},(_,i)=>{const p=points[Math.round(i*(points.length-1)/10)];return {lat:p.lat,lon:p.lon}}):null;climbs.push({...c,gps,grade:100*c.gain/c.distance,vam:3600*c.gain/c.seconds,hr:c.hrTime?c.hrSum/c.hrTime:null});}c=null;}
  // Non-overlapping ~100m blocks, climb detection is provisional.
  let start=0;
  for(let i=1;i<r.length;i++){const a=r[i-1],b=r[i],dt=b.time-a.time,dx=b.distance-a.distance;if(a.time==null||b.time==null||a.distance==null||b.distance==null||dt<=0||dt>5||dx<=0||dx/dt>30){finish();start=i;continue;}

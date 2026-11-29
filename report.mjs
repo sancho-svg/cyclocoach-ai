@@ -18,7 +18,7 @@ export function report(r,history=[],weatherFor=null,session=null){
 
 // Provisional prescription adherence, not physiological performance.
 export function sessionScore(session,r){
- if(!session||!Number.isFinite(session.minutes)||session.minutes<=0||!Number.isFinite(r.summary?.seconds)||r.summary.seconds<=0)return null;
+ if(!session||Date.parse(session.created)>Date.parse(r.date)||!Number.isFinite(session.minutes)||session.minutes<=0||!Number.isFinite(r.summary?.seconds)||r.summary.seconds<=0)return null;
  const rows=compareSession(session,r).slice(0,3);
  if(rows.some(x=>x.status==='Non évaluable'))return null;
  const weights=[5,3,2];

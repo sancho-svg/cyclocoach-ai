@@ -1,0 +1,2 @@
+import {meters} from './route.mjs';
+export function climbMatches(ride,history){return (ride.climbs??[]).map(c=>({climb:c,matches:history.filter(r=>Date.parse(r.date)<Date.parse(ride.date)).flatMap(r=>(r.climbs??[]).filter(p=>c.gps&&p.gps&&c.gps.length===p.gps.length&&Math.abs(c.distance-p.distance)/Math.max(c.distance,p.distance)<=.1&&c.gps.every((q,i)=>meters(q,p.gps[i])<=80)).map(p=>({date:r.date,vam:p.vam,hr:p.hr,seconds:p.seconds}))) }));}
