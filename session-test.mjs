@@ -1,0 +1,2 @@
+import assert from 'node:assert/strict';import {recommend} from './coach.mjs';
+for(const minutes of [0,19,20,45,90,120])for(const fatigue of [null,3,7,9]){const p=recommend([],{now:'2026-11-29',minutes,fatigue});for(const a of [p.A,p.B,p.C]){assert.equal(a.blocks.reduce((s,b)=>s+b.minutes,0),a.minutes);for(const b of a.blocks){assert.ok(b.instruction);assert.ok(b.hr[0]<=b.hr[1]);}}}console.log('24 scénarios de séance validés');

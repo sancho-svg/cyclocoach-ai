@@ -1,4 +1,4 @@
-const CACHE='cyclocoach-shell-v026';
+const CACHE='cyclocoach-shell-v027';
 const SHELL=['./index.html','./style.css','./app.mjs','./adherence.mjs','./tracking.mjs','./report.mjs','./weather.mjs','./wellness.mjs','./route.mjs','./history.mjs','./progress.mjs','./evaluation.mjs','./install.mjs','./fit.mjs','./sport.mjs','./advanced.mjs','./coach.mjs','./storage.mjs','./lab.mjs','./calendar.mjs','./backup.mjs','./manifest.webmanifest','./icon-192.png','./icon-512.png'];
 self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(SHELL))));
 self.addEventListener('activate',e=>e.waitUntil((async()=>{for(const k of await caches.keys())if(k.startsWith('cyclocoach-shell-')&&k!==CACHE)await caches.delete(k);await self.clients.claim();})()));
