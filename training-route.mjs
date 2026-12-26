@@ -1,3 +1,4 @@
+import {validateTerrainProfile} from './terrain-profile.mjs';
 // Local, versioned handoff. No network, no automatic prescription or history write.
 export const DRAFT_KEY='cyclocoach-plan-route-v1';
 const finite=Number.isFinite,types=['endurance','cadence','récupération','expérimentation'];
@@ -46,7 +47,7 @@ export function unpackChosenRoute(r){
  if(!Array.isArray(points)||points.length<4||points.length>12000)throw Error('Géométrie invalide.');
  let len=0;for(let i=0;i<points.length;i++){const p=points[i];if(!Array.isArray(p)||p.length!==2||!p.every(finite)||p[0]<480000||p[0]>520000||p[1]<6880000||p[1]>6920000)throw Error('Coordonnée invalide.');if(i)len+=Math.hypot(p[0]-points[i-1][0],p[1]-points[i-1][1]);}
  const a=points[0],b=points.at(-1);if(Math.hypot(a[0]-b[0],a[1]-b[1])>.01||Math.abs(len-r.distanceM)>Math.max(15,len*.002))throw Error('Géométrie invalide.');
- return {version:1,source:r.source,distanceM:r.distanceM,unknownSurfaceM:r.unknownSurfaceM,primaryM:r.primaryM,startOffsetM:r.startOffsetM,points};
+ return {version:1,source:r.source,distanceM:r.distanceM,unknownSurfaceM:r.unknownSurfaceM,primaryM:r.primaryM,startOffsetM:r.startOffsetM,points,...(r.terrain?{terrain:validateTerrainProfile(r.terrain,r.distanceM)}:{})};
 }
 export function validateChosenRoute(r){const {points,...data}=unpackChosenRoute(r);return {...data,geometry:encodeGeometry(points)};}
 export function attachRoute(d,r,now=Date.now()){

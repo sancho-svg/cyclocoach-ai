@@ -1,3 +1,4 @@
+import {gainFit,terrainPlot} from '../terrain-profile.mjs';
 import {takeDraft,unpackChosenRoute} from '../training-route.mjs';
 import {saveTrainingRoute} from '../training-route-store.mjs';
 import {createBrowserObservations} from './vendor/native-activity/r32an/browser-observations.mjs';
@@ -189,8 +190,18 @@ async function go(){
  }
 }
 function selectTrace(){
- generatedSelection=null;showWholeTrace=false;overviewZoom=null;trace=null;follower=null;navState=null;$('gpxPreview').hidden=true;$('elevation').hidden=true;const index=Number($('items').value),item=parsed?.items[index];if(item)try{generatedSelection=item.generated?item:null;const s=summary(item);trace=projectTrace(item);$('routeinfo').textContent=(item.type==='trace'?'Trace GPX':'Itinéraire géométrique non routé')+' · '+fmt(s.distanceMetres/1000,2)+' km · '+s.points+' points. Suivi du tracé sans recalcul.';const e=elevationProfile(item);$('gpxPreview').hidden=false;$('gpxLow').textContent=Number.isFinite(e.low)?fmt(e.low)+' m':'—';$('gpxHigh').textContent=Number.isFinite(e.high)?fmt(e.high)+' m':'—';$('gpxCover').textContent=Number.isFinite(e.coverage)?fmt(e.coverage*100)+' %':'—';$('elevation').hidden=!drawElevation($('elevation'),e);$('gpxQualification').textContent=e.paths.length?'Altitudes présentes dans le GPX, non vérifiées. Les lacunes ne sont pas comblées. Le tracé original est conservé.':'Altitudes insuffisantes pour une courbe. Le tracé original est conservé.';}catch{$('routeinfo').textContent='Trace non exploitable par la projection actuelle.'}
- if(generatedSelection){showWholeTrace=true;$('routeinfo').textContent=loopDescription(generatedSelection.generated)+' · départ sur la route à '+fmt(generatedSelection.generated.startOffsetM)+' m du GPS. Aucun raccordement proposé. Altitude non disponible.';}
+ generatedSelection=null;$('profileTitle').textContent='Profil altimétrique du GPX';$('terrainStats').hidden=true;showWholeTrace=false;overviewZoom=null;trace=null;follower=null;navState=null;$('gpxPreview').hidden=true;$('elevation').hidden=true;const index=Number($('items').value),item=parsed?.items[index];if(item)try{generatedSelection=item.generated?item:null;const s=summary(item);trace=projectTrace(item);$('routeinfo').textContent=(item.type==='trace'?'Trace GPX':'Itinéraire géométrique non routé')+' · '+fmt(s.distanceMetres/1000,2)+' km · '+s.points+' points. Suivi du tracé sans recalcul.';const e=elevationProfile(item);$('gpxPreview').hidden=false;$('gpxLow').textContent=Number.isFinite(e.low)?fmt(e.low)+' m':'—';$('gpxHigh').textContent=Number.isFinite(e.high)?fmt(e.high)+' m':'—';$('gpxCover').textContent=Number.isFinite(e.coverage)?fmt(e.coverage*100)+' %':'—';$('elevation').hidden=!drawElevation($('elevation'),e);$('gpxQualification').textContent=e.paths.length?'Altitudes présentes dans le GPX, non vérifiées. Les lacunes ne sont pas comblées. Le tracé original est conservé.':'Altitudes insuffisantes pour une courbe. Le tracé original est conservé.';}catch{$('routeinfo').textContent='Trace non exploitable par la projection actuelle.'}
+ if(generatedSelection){
+  showWholeTrace=true;const r=generatedSelection.generated;$('routeinfo').textContent=loopDescription(r)+' · départ sur la route à '+fmt(r.startOffsetM)+' m du GPS lors du calcul. Aucun raccordement proposé.';
+  $('profileTitle').textContent='Profil altimétrique estimé · IGN';
+  if(r.terrain){const e=terrainPlot(r.terrain);$('gpxPreview').hidden=false;$('gpxLow').textContent=Number.isFinite(e.low)?fmt(e.low)+' m':'—';$('gpxHigh').textContent=Number.isFinite(e.high)?fmt(e.high)+' m':'—';$('gpxCover').textContent=coverageLabel(r.terrain);$('elevation').hidden=!drawElevation($('elevation'),e);
+   $('terrainStats').hidden=false;$('terrainGain').textContent=altitudeLine(r)+(trainingDraft?' · '+fitLabel(r):'');
+   const bands=$('terrainBands');bands.replaceChildren();const names=['Descente','0 %','1–2 %','3–4 %','5–6 %','7–8 %','9–10 %','11 % et +'];
+   for(const [i,n] of names.entries())if(r.terrain.bandsM[i]>0){const row=document.createElement('div'),lab=document.createElement('small'),bar=document.createElement('progress'),value=document.createElement('small');lab.textContent=n;bar.max=r.distanceM;bar.value=r.terrain.bandsM[i];value.textContent=fmt(r.terrain.bandsM[i]/1000,1)+' km';row.append(lab,bar,value);bands.append(row)}
+   if(!bands.children.length)bands.textContent='Pentes moyennes non estimables.';
+   $('gpxQualification').textContent='Terrain IGN, pas la hauteur réelle de la chaussée. D+ sur les portions renseignées (pas de 50 m) et pentes moyennes sur 100 m. Les lacunes sont laissées vides ; aucune valeur de pente en temps réel n’en est déduite.';
+  }else{$('gpxQualification').textContent='Modèle de terrain indisponible. Recalcule avec une connexion pour préparer l’altitude locale.';}
+ }
  updateLoopUI();makeFollower();routeDraw(null);
 }
 
@@ -198,14 +209,30 @@ function qualifiedDeparture(){
  const p=preview.snapshot(),age=now()-p.timestamp;
  return p.state==='FIX'&&p.position&&Number.isFinite(p.accuracyM)&&p.accuracyM<=30&&Number.isFinite(p.timestamp)&&age>=-1000&&age<=30000&&roadMap&&localMapCoverage(roadMap,p.position)==='REGION';
 }
-function loopDescription(r){return '≈ '+fmt(r.distanceM/1000,1)+' km · revêtement non renseigné : '+fmt(100*r.unknownSurfaceM/r.distanceM)+' % · routes principales : '+fmt(100*r.primaryM/r.distanceM)+' %'}
+function coverageLabel(p){return fmt(Math.floor(p.coverage*1000+1e-8)/10,1)+' %'}
+function altitudeLine(r){
+ const p=r?.terrain;if(!p||!Number.isFinite(p.gainM))return 'D+ non estimable';
+ return 'D+ '+(p.coverage>=.999999?'estimé':'partiel')+' ≈ '+fmt(p.gainM)+' m · couverture '+coverageLabel(p);
+}
+function fitLabel(r){
+ const p=r.terrain,range=trainingDraft?.session.gain;
+ if(!p||!Number.isFinite(p.gainM))return 'Terrain non renseigné';
+ if(!range)return p.coverage>=.999999?'Estimation IGN non mesurée':'Estimation partielle : lacunes non comblées';
+ const fit=gainFit(p,range);
+ if(fit==='IN')return 'D+ estimé dans la plage du coach';
+ if(fit==='OUT')return 'D+ estimé hors de la plage du coach';
+ if(p.gainM>range[1])return 'D+ partiel déjà au-dessus de la cible';
+ if(p.gainM>=range[0]&&p.coverage>=.95)return 'D+ partiel proche de la cible · non confirmé';
+ return 'D+ partiel · compatibilité non confirmée';
+}
+function loopDescription(r){return '≈ '+fmt(r.distanceM/1000,1)+' km · '+altitudeLine(r)+' · revêtement non renseigné : '+fmt(100*r.unknownSurfaceM/r.distanceM)+' % · routes principales : '+fmt(100*r.primaryM/r.distanceM)+' %'}
 function formatRange(r){return Array.isArray(r)?r.map(x=>fmt(x)).join('–'):'non estimable'}
 function showTrainingContext(){
  const d=trainingDraft;if(!d)return;
  const s=d.session;$('trainingContext').hidden=false;
  $('trainingTitle').textContent=s.type.charAt(0).toUpperCase()+s.type.slice(1)+' · '+s.day.split('-').reverse().join('/');
  $('trainingSummary').textContent=s.minutes+' min · '+formatRange(s.km)+' km · FC du bloc principal '+formatRange(s.hr)+' bpm';
- $('terrainWarning').textContent='D+ prévu : '+formatRange(s.gain)+' m ; dénivelé et pentes des boucles non vérifiés. '+(s.type==='récupération'?'Vérifie que le terrain est facile.':s.type==='expérimentation'?'La pente du protocole doit être vérifiée séparément.':'Vérifie le terrain avant de partir.')+' Séance à réévaluer le jour même.';
+ $('terrainWarning').textContent='D+ cible : '+formatRange(s.gain)+' m ; dénivelé estimé à partir du MNT IGN, pas une mesure de chaussée. Les lacunes sont exclues. '+(s.type==='récupération'?'Vérifie que le terrain est facile.':s.type==='expérimentation'?'La pente du protocole doit être vérifiée séparément.':'Vérifie le terrain avant de partir.')+' Séance à réévaluer le jour même.';
  const list=$('trainingPhases');list.replaceChildren();for(const b of d.blocks){const p=document.createElement('p');p.textContent=b.name+' · '+b.minutes+' min · '+formatRange(b.hr)+' bpm. '+b.instruction;list.appendChild(p)}
  $('loopDistanceLabel').textContent='Distance prescrite : '+formatRange(d.range)+' km';$('loopDistance').value=String((d.range[0]+d.range[1])/2);$('loopDistance').hidden=true;
  $('generateLoops').textContent='Rechercher les boucles de cette séance';$('downloadLoop').textContent='Télécharger le GPX sélectionné';
@@ -218,6 +245,9 @@ function renderTrainingChoices(){
  for(const [i,r] of loopCandidates.entries()){
   const card=document.createElement('article');card.className='training-option';card.dataset.selected=String(generatedSelection?.generated===r);
   const title=document.createElement('strong');title.textContent='Boucle '+(i+1)+' · '+fmt(r.distanceM/1000,1)+' km';card.append(title);
+  const relief=document.createElement('p');relief.className='terrain-option-alt';relief.textContent=altitudeLine(r);card.append(relief);
+  const fit=document.createElement('small');fit.className='terrain-fit';fit.dataset.fit=gainFit(r.terrain,trainingDraft?.session.gain);fit.textContent=fitLabel(r);card.append(fit);
+  if(r.terrain?.knownM>0){const st=document.createElement('small');st.textContent='Pentes moyennes sur 100 m : '+(r.terrain.steepM?fmt(r.terrain.steepM/1000,1)+' km estimés à 7 % et +':'aucune portion renseignée à 7 % et +');card.append(st);}
   const a=document.createElement('small');a.textContent='Distance dans la plage prévue · départ à '+fmt(r.startOffsetM)+' m du GPS.';card.append(a);
   const b=document.createElement('small');b.textContent='Revêtement non renseigné : '+fmt(100*r.unknownSurfaceM/r.distanceM)+' % · routes principales : '+fmt(100*r.primaryM/r.distanceM)+' %';card.append(b);
   const button=document.createElement('button');button.type='button';button.textContent=generatedSelection?.generated===r?'Parcours choisi':'Choisir et afficher';button.disabled=trainingSaving||trainingSaved||routeBusy||!departureStillNear();button.addEventListener('click',()=>{$('loopChoices').value=String(i);useLoop()});card.append(button);el.append(card);
@@ -266,16 +296,17 @@ function requestLoops(){
    if(routeWorker!==w||!routeBusy||phase!=='setup'||!visible())return;
    const m=e.data;
    if(m?.kind==='progress')$('loopStatus').textContent='Réseau vérifié : '+m.a+' / '+m.b;
-   else if(m?.kind==='calculating')$('loopStatus').textContent='Recherche de boucles sans aller-retour…';
+   else if(m?.kind==='terrain-progress')$('loopStatus').textContent='Altitude IGN vérifiée : '+m.a+' / '+m.b;
+   else if(m?.kind==='calculating')$('loopStatus').textContent=m.terrainAvailable?'Recherche de boucles et estimation du dénivelé…':'Recherche de boucles par distance (altitude non disponible)…';
    else if(m?.kind==='result'){
     if(m.status==='OK'){
      loopCandidates=m.routes;for(const [i,r] of loopCandidates.entries()){const o=document.createElement('option');o.value=String(i);o.textContent='Boucle '+(i+1)+' · '+loopDescription(r);$('loopChoices').appendChild(o)}
-     $('loopOptions').hidden=!!trainingDraft;finishLoops(loopCandidates.length+' proposition(s). Choisis une boucle pour voir son tracé.');renderTrainingChoices();
+     $('loopOptions').hidden=!!trainingDraft;finishLoops(loopCandidates.length+' proposition(s). '+(m.terrainAvailable?'Compare distance et dénivelé estimé.':'Altitude non disponible : comparaison par distance uniquement.')+' Choisis une boucle pour voir son tracé.');renderTrainingChoices();
     }else finishLoops(m.status==='NO_ROAD'?'Aucune route admissible à proximité du GPS.':m.status==='OUTSIDE'?'Position hors de la zone pilote.':(trainingDraft?'Aucune boucle trouvée dans la plage prescrite. Modifie la séance uniquement depuis le coach.':'Aucune boucle admissible trouvée à cette distance. Essaie une autre distance.'));
    }else if(m?.kind==='error')finishLoops('Réseau indisponible ou non vérifié. Réessaie avec une connexion.');
   };
   w.onerror=()=>{if(routeWorker===w)finishLoops('Calcul indisponible sur cet appareil.')};
-  const p=preview.snapshot();loopDeparture=[...p.position];w.postMessage({position:p.position,accuracyM:p.accuracyM,targetKm:Number($('loopDistance').value),distanceRangeKm:trainingDraft?.range??null});
+  const p=preview.snapshot();loopDeparture=[...p.position];w.postMessage({position:p.position,accuracyM:p.accuracyM,targetKm:Number($('loopDistance').value),distanceRangeKm:trainingDraft?.range??null,training:trainingDraft?{type:trainingDraft.session.type,gainRange:trainingDraft.session.gain,band:['Descente','0 %','1–2 %','3–4 %','5–6 %','7–8 %','9–10 %','11 % et +'].indexOf(trainingDraft.session.experiment?.label)}:null});
  }catch{finishLoops('Calcul indisponible sur cet appareil.')}
 }
 function showLoopItem(item){
