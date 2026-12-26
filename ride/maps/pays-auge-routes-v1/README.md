@@ -1,0 +1,4 @@
+# Pays d’Auge — réseau routier pour boucles, v1
+© OpenStreetMap contributors — https://www.openstreetmap.org/copyright — Open Database License (ODbL) 1.0.
+Source: extrait Calvados OSM PBF fourni par le propriétaire du projet, SHA-256 73202b50c13c19fe9a2f8504da47c7c43215ee80ce80edbc52c8aa91a402a01b.
+Base dérivée disponible ici : concaténer les fichiers part-*.bin par ordre de nom, puis décompresser gzip. JSON Lambert-93, bbox [xmin,ymin,xmax,ymax], nodes coordonnées relatives au coin sud-ouest, links [nœud début, nœud fin, sens (0 bidirectionnel,1 direct,2 inverse), classe (0 unclassified,1 tertiary,2 residential,3 living_street,4 secondary,5 primary,6 cycleway), revêtement absent (0/1), longueur en mètres, identifiant OSM du way, géométrie relative aplatie x,y]. Les données peuvent être incomplètes ou dépassées ; les accès et la signalisation réelle priment. Aucun dénivelé. 
