@@ -72,19 +72,19 @@ function path(net,r,start,end){
  const edges=[];let u=end;for(let j=0;u!==start&&j<net.nodes.length;j++){const i=r.prev[u];if(i<0)return null;edges.push(i);u=net.edges[i].from}
  return u===start?edges.reverse():null;
 }
-function anchors(net,r,target){
- const origin=net.nodes[net.start],sectors=Array.from({length:12},()=>[null,null]);
+function anchors(net,r,target,strict=false){
+ const origin=net.nodes[net.start],count=strict?16:12,ratios=strict?[.36,.42,.49,.55]:[.40,.50],sectors=Array.from({length:count},()=>Array(ratios.length).fill(null));
  for(let i=0;i<net.nodes.length;i++){
   const m=r.meters[i];if(!finite(m)||m<target*.25||m>target*.58||net.adj[i].length<1)continue;
-  const p=net.nodes[i],angle=(Math.atan2(p[1]-origin[1],p[0]-origin[0])+2*Math.PI)%(2*Math.PI),sector=Math.min(11,Math.floor(angle/(Math.PI/6)));
-  for(const [j,ratio] of [.40,.50].entries()){
+  const p=net.nodes[i],angle=(Math.atan2(p[1]-origin[1],p[0]-origin[0])+2*Math.PI)%(2*Math.PI),sector=Math.min(count-1,Math.floor(angle/(2*Math.PI/count)));
+  for(const [j,ratio] of ratios.entries()){
    const score=Math.abs(m-target*ratio)+Math.max(0,target*.1-dist(p,origin))*.5;
    if(!sectors[sector][j]||score<sectors[sector][j].score)sectors[sector][j]={id:i,score};
   }
  }
- return [...new Set([0,1].flatMap(j=>sectors.map(x=>x[j]?.id).filter(x=>x!==undefined)))].slice(0,20);
+ return [...new Set(ratios.flatMap((_,j)=>sectors.map(x=>x[j]?.id).filter(x=>x!==undefined)))].slice(0,strict?48:20);
 }
-function makeCandidate(net,indices,g,departure,target){
+function makeCandidate(net,indices,g,departure,target,low=target*.75,high=target*1.25){
  const physical=new Set(),visited=new Set([net.start]),points=[],origin=[g.bbox[0],g.bbox[1]];
  let node=net.start,meters=0,unknown=0,primary=0;
  for(const [i,j] of indices.entries()){
@@ -94,33 +94,34 @@ function makeCandidate(net,indices,g,departure,target){
    if(last&&dist(last,p)<.01)continue;points.push(p);
   }
  }
- if(node!==net.start||points.length<4||dist(points[0],points.at(-1))>.01||meters<target*.75||meters>target*1.25)return null;
+ if(node!==net.start||points.length<4||dist(points[0],points.at(-1))>.01||meters<low||meters>high)return null;
  const offset=dist(points[0],departure),shapeMeters=points.reduce((s,p,i)=>i?s+dist(p,points[i-1]):s,0);
  if(Math.abs(shapeMeters-meters)>Math.max(5,indices.length*.08)||offset>105)return null;
  const score=Math.abs(meters-target)/target+primary/meters*.32+unknown/meters*.025+offset/2500;
  return {distanceM:meters,unknownSurfaceM:unknown,primaryM:primary,startOffsetM:offset,points,physical:[...physical],score};
 }
-export function generateLoops(data,{position,accuracyM,targetKm}){
+export function generateLoops(data,{position,accuracyM,targetKm,distanceRangeKm=null}){
  const g=validateGraph(data);if(!Array.isArray(position)||position.length!==2||!position.every(finite)||!finite(accuracyM)||accuracyM<=0||accuracyM>30||!finite(targetKm)||targetKm<10||targetKm>100)throw Error('DEPART-OU-DISTANCE-NON-QUALIFIE');
  const [a,b,c,d]=g.bbox;if(position[0]<a||position[0]>c||position[1]<b||position[1]>d)return {status:'OUTSIDE',routes:[],work:0};
- const target=targetKm*1000,near=snaps(g,position,100);if(!near.length)return {status:'NO_ROAD',routes:[],work:0};
+ const strict=distanceRangeKm!==null;if(strict&&(!Array.isArray(distanceRangeKm)||distanceRangeKm.length!==2||!distanceRangeKm.every(finite)||distanceRangeKm[0]<10||distanceRangeKm[1]>100||distanceRangeKm[0]>targetKm||distanceRangeKm[1]<targetKm))throw Error('PLAGE-NON-QUALIFIEE');
+ const target=targetKm*1000,low=strict?distanceRangeKm[0]*1000:target*.75,high=strict?distanceRangeKm[1]*1000:target*1.25,near=snaps(g,position,100);if(!near.length)return {status:'NO_ROAD',routes:[],work:0};
  const budget={work:0,limited:false},result=[],chosenStarts=new Set();
  for(const snap of near){
   if(budget.limited||chosenStarts.size>=3||result.length>=3)break;
   const net=network(g,snap),p=net.nodes[net.start],key=p.map(v=>Math.round(v/5)).join(':');if(chosenStarts.has(key))continue;chosenStarts.add(key);
   const out=dijkstra(net,net.start,budget,{maxCost:target*.95});if(budget.limited)break;
-  for(const anchor of anchors(net,out,target)){
+  for(const anchor of anchors(net,out,target,strict)){
    if(budget.limited)break;
    const first=path(net,out,net.start,anchor);if(!first?.length)continue;
    const blockedNodes=new Set(first.slice(0,-1).map(i=>net.edges[i].to)),blockedLinks=new Set(first.map(i=>net.edges[i].id));
    const back=dijkstra(net,anchor,budget,{goal:net.start,blockedNodes,blockedLinks,maxCost:target*1.55});
    const second=path(net,back,anchor,net.start);if(!second?.length)continue;
-   const route=makeCandidate(net,[...first,...second],g,position,target);if(!route)continue;
+   const route=makeCandidate(net,[...first,...second],g,position,target,low,high);if(!route)continue;
    // Same start/edge catalogue for candidates within this pass; prevent near-identical loops.
    const links=new Set(route.physical);
    if(result.some(r=>dist(r.points[0],route.points[0])<2&&r.physical.filter(x=>links.has(x)).length/Math.min(r.physical.length,route.physical.length)>.8))continue;
    result.push(route);
-   if(result.length>=8)break;
+   if(result.length>=(strict?15:8))break;
   }
  }
  result.sort((a,b)=>a.score-b.score);
