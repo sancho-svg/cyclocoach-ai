@@ -78,3 +78,5 @@ main{padding:12px;max-width:960px}section{border:1px solid #dce5ef;border-radius
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation-duration:0.01ms!important;transition-duration:0.01ms!important}}
 
 nav button{touch-action:manipulation;user-select:none;-webkit-user-select:none}nav button>span{pointer-events:none}
+
+.ride-launch{display:block;text-align:center;padding:15px 10px;margin:12px 0 8px;background:#176c59;color:#fff;text-decoration:none;border-radius:12px;font-weight:750}.bulk-link{display:block;margin-top:8px;color:#176c59;font-weight:650}
