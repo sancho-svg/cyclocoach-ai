@@ -2,7 +2,7 @@ import {signature} from './route.mjs';
 import {readFIT,records} from './fit.mjs';
 import {analyze} from './sport.mjs';
 export function advanced(buffer,profile={rest:60,max:180,threshold:160},targets=undefined){
- const base=analyze(buffer,targets),r=records(readFIT(buffer));
+ const messages=readFIT(buffer),base=analyze(buffer,targets,messages),r=records(messages);
  const limits=[.6,.7,.8,.9,.95,1].map(x=>Math.round(profile.rest+x*(profile.max-profile.rest)));
  const zones=limits.map((upper,i)=>({upper,lower:i?limits[i-1]+1:0,seconds:0}));let valid=0,effort=0,paired=0,meters=0,hrsum=0;const climbs=[];let c=null;
  function finish(){if(c&&c.gain>=20&&c.distance>=300&&c.seconds>=60){const points=r.filter(p=>p.time>=c.start&&p.time<=c.end&&Number.isFinite(p.lat)&&Number.isFinite(p.lon));const gps=points.length>=10?Array.from({length:11},(_,i)=>{const p=points[Math.round(i*(points.length-1)/10)];return {lat:p.lat,lon:p.lon}}):null;climbs.push({...c,gps,grade:100*c.gain/c.distance,vam:3600*c.gain/c.seconds,hr:c.hrTime?c.hrSum/c.hrTime:null,cadence:c.cadTime>=.8*c.seconds?c.cadSum/c.cadTime:null});}c=null;}
