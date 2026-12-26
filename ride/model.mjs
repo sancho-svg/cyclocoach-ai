@@ -1,6 +1,7 @@
 // Adaptation RC4 P2 privée. Aucune commande de navigation, aucune écriture FIT.
 // Mesures partielles : mêmes bornes que R32R/R38V, jamais de distance complète.
 import {speedDisplay} from './vendor/native-activity/r38v/field-observation.mjs';
+import {MIN_MAP_WIDTH,MAX_TRACK_WIDTH} from './map-zoom.mjs';
 import {createCourse,createViewport,VIEW_WIDTHS} from './vendor/coach-route-forecast/session/r32l/camera.mjs';
 import {forward} from './vendor/coach-altitude-evidence/legacy/banc-r20e-axes-routiers/lambert93.mjs';
 import {metres,summary} from './vendor/coach-route-weather/legacy/gpx.mjs';
@@ -55,18 +56,23 @@ export function projectTrace(item){
  for(const seg of parts)for(const [x,y] of seg){minX=Math.min(minX,x);maxX=Math.max(maxX,x);minY=Math.min(minY,y);maxY=Math.max(maxY,y)}
  return {parts,bounds:[minX,minY,maxX,maxY],stats,type:item.type,...flags};
 }
-export function traceFrame(trace,{width,height,position=null,course=null,viewWidth=600,overviewBounds=null}={}){
- if((!trace&&!position&&!overviewBounds)||trace&&!Array.isArray(trace.parts)||!finite(width)||!finite(height)||width<20||height<20||width>4096||height>4096||!VIEW_WIDTHS.includes(viewWidth))return null;
- let project,anchor=null,arrow=null,orientation='NORD',center,radius=Infinity,scale;
+export function traceFrame(trace,{width,height,position=null,course=null,viewWidth=600,overviewBounds=null,overviewCenter=null,overviewViewWidth=null}={}){
+ if((!trace&&!position&&!overviewBounds)||trace&&!Array.isArray(trace.parts)||!finite(width)||!finite(height)||width<20||height<20||width>4096||height>4096||!finite(viewWidth)||viewWidth<MIN_MAP_WIDTH||viewWidth>MAX_TRACK_WIDTH)return null;
+ let project,anchor=null,arrow=null,orientation='NORD',center,radius=Infinity,scale,fitWidth=null;
  if(Array.isArray(position)&&position.length===2&&position.every(finite)){
-  center=position;const viewport=createViewport({width,height,viewWidth,course,center});project=viewport.project;anchor=viewport.anchor;arrow=viewport.relativeArrow;radius=viewport.radius;scale=viewport.scale;orientation=viewport.orientation;
+  center=position;const baseWidth=VIEW_WIDTHS.includes(viewWidth)?viewWidth:600,viewport=createViewport({width,height,viewWidth:baseWidth,course,center});anchor=viewport.anchor;arrow=viewport.relativeArrow;orientation=viewport.orientation;
+  const factor=baseWidth/viewWidth;scale=viewport.scale*factor;radius=viewport.radius/factor;
+  project=p=>{const q=viewport.project(p);return [anchor[0]+(q[0]-anchor[0])*factor,anchor[1]+(q[1]-anchor[1])*factor]};
  }else{
-  const bounds=trace?.bounds??overviewBounds;if(!Array.isArray(bounds)||bounds.length!==4||!bounds.every(finite)||bounds[2]<bounds[0]||bounds[3]<bounds[1])return null;const [a,b,c,d]=bounds;center=[(a+c)/2,(b+d)/2];scale=Math.min((width-20)/Math.max(1,c-a),(height-20)/Math.max(1,d-b));
+  const bounds=trace?.bounds??overviewBounds;if(!Array.isArray(bounds)||bounds.length!==4||!bounds.every(finite)||bounds[2]<bounds[0]||bounds[3]<bounds[1])return null;const [a,b,c,d]=bounds;center=[(a+c)/2,(b+d)/2];scale=Math.min((width-20)/Math.max(1,c-a),(height-20)/Math.max(1,d-b));fitWidth=width/scale;
+  if(finite(overviewViewWidth)&&overviewViewWidth>=MIN_MAP_WIDTH&&overviewViewWidth<=Math.max(MAX_TRACK_WIDTH,fitWidth)){
+   scale=width/overviewViewWidth;if(Array.isArray(overviewCenter)&&overviewCenter.length===2&&overviewCenter.every(finite))center=[Math.max(a,Math.min(c,overviewCenter[0])),Math.max(b,Math.min(d,overviewCenter[1]))];
+  }
   radius=Math.hypot(width,height)/2/scale;project=([x,y])=>[width/2+(x-center[0])*scale,height/2-(y-center[1])*scale];
  }
  const lines=[];for(const seg of trace?.parts??[])for(let i=1;i<seg.length;i++){
   const a=seg[i-1],b=seg[i];if(Math.max(a[0],b[0])<center[0]-radius||Math.min(a[0],b[0])>center[0]+radius||Math.max(a[1],b[1])<center[1]-radius||Math.min(a[1],b[1])>center[1]+radius)continue;
   lines.push([project(a),project(b)]);
  }
- return {lines,anchor,arrow,orientation,center,radius,project,scale,...flags};
+ return {lines,anchor,arrow,orientation,center,radius,project,scale,width,height,viewWidth:width/scale,fitWidth,...flags};
 }
