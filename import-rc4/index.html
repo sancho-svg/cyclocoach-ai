@@ -1,0 +1,9 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'"><title>CycloCoach AI — Import FIT en masse</title><link rel="stylesheet" href="./style.css"></head>
+<body><main><header><h1>CycloCoach AI</h1><p>Import FIT en masse · RC4</p></header>
+<section><h2 id="heading">Contrôler la base</h2><p id="status" role="status" aria-live="polite">Initialisation…</p>
+<p id="counts" hidden></p>
+<div id="consent"><label><input id="idle" type="checkbox"> J’ai fermé CycloCoach et les autres onglets utilisant ses données.</label><label><input id="saved" type="checkbox"> J’ai vérifié ma sauvegarde et copié les 12 fichiers chiffrés sur un autre support.</label></div>
+<div id="select" hidden><label for="files">Sélectionner tous les fichiers FIT à comparer et importer</label><input id="files" type="file" accept=".fit" multiple><p id="selected"></p><p>Les FIT identiques sont ignorés. Un FIT différent pour une activité probablement identique est signalé, pas ajouté deux fois. Les autres FIT valides sont ajoutés sans effacer ni remplacer les sorties existantes.</p></div>
+<button id="go" type="button" disabled>Vérifier la base</button><button id="stop" type="button" disabled>Interrompre</button>
+<p id="progress" aria-live="polite"></p><div id="result" aria-live="polite"></div><details id="details" hidden><summary>Détail par fichier</summary><ol id="rows"></ol></details><button id="audit" type="button" hidden>Télécharger le bilan JSON</button>
+</section><p>Aucun FIT ni bilan n’est envoyé sur Internet. Ne désinstalle pas CycloCoach et ne supprime pas tes fichiers FIT originaux.</p></main><script type="module" src="./ui.mjs"></script></body></html>
