@@ -1,3 +1,4 @@
+import {historyHints} from './route-history.mjs';
 import {routeRange,planDraft,writeDraft,savedDraft,DRAFT_KEY} from './training-route.mjs';
 function timeLabel(m){const n=Math.round(m);return Math.floor(n/60)+' h '+String(n%60).padStart(2,'0')+' min';}
 function sessionDay(s){return s.day ? s.day.split("-").reverse().join("/") : date({date:s.created})+" (création ; jour prévu inconnu)";}
@@ -70,9 +71,9 @@ document.addEventListener('click',e=>{
  if(!id&&!created)return;
  try{
   if(dataState!=='ready')throw Error('Attends la lecture de ton historique.');
-  let draft;if(id){const x=routeOffers.get(id);if(!x)throw Error('Prépare de nouveau cette séance.');draft=planDraft(x.p,x.day);}
+  let draft;if(id){const x=routeOffers.get(id);if(!x)throw Error('Prépare de nouveau cette séance.');draft=planDraft(x.p,x.day);try{draft.historyHints=historyHints(reports())}catch{}}
   else{const x=sessions.find(s=>s.created===created);if(!x?.chosenRoute)throw Error('Parcours introuvable.');draft=savedDraft(x);}
-  writeDraft(draft);location.href='./ride/index.html';
+  try{writeDraft(draft)}catch(e){if(!draft.historyHints)throw e;delete draft.historyHints;writeDraft(draft)}location.href='./ride/index.html';
  }catch(err){status.textContent=err.message}
 });
 

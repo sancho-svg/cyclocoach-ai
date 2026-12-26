@@ -1,3 +1,4 @@
+import {historyIndex,compareHistory} from '../route-history.mjs';
 import {estimateTerrain,gainFit} from '../terrain-profile.mjs';
 // Regional loop proposals based on directed, qualified OSM links. No off-road connector,
 // no invented surface or altitude, no permission to bypass real-world signs.
@@ -112,7 +113,7 @@ function terrainFor(net,indices,terrain,meters){
  }
  return estimateTerrain(chain,meters);
 }
-function makeCandidate(net,indices,g,departure,target,low=target*.75,high=target*1.25,terrain=null,training=null){
+function makeCandidate(net,indices,g,departure,target,low=target*.75,high=target*1.25,terrain=null,training=null,history=null){
  const physical=new Set(),visited=new Set([net.start]),points=[],origin=[g.bbox[0],g.bbox[1]];
  let node=net.start,meters=0,unknown=0,primary=0;
  for(const [i,j] of indices.entries()){
@@ -135,14 +136,17 @@ function makeCandidate(net,indices,g,departure,target,low=target*.75,high=target
   if(training.type==='récupération'||training.type==='cadence')score+=elevation.steepM/meters*(training.type==='récupération'?3:1.2);
   if(training.type==='expérimentation'&&Number.isInteger(training.band)&&training.band>=2&&training.band<8)score+=elevation.bandsM[training.band]>0?0:.3;
  }else if(training)terrainRank=4;
- return {distanceM:meters,unknownSurfaceM:unknown,primaryM:primary,startOffsetM:offset,points,physical:[...new Set([...physical].map(id=>net.split&&id===net.split.right?net.split.id:id))],score,terrainRank,...(elevation?{terrain:elevation}:{} )};
+ const familiarity=compareHistory(points,history);
+ // A soft tie-break in the existing terrain/quality ranking; never relax constraints.
+ if(familiarity)score+=familiarity.nearFraction*.12;
+ return {distanceM:meters,unknownSurfaceM:unknown,primaryM:primary,startOffsetM:offset,points,physical:[...new Set([...physical].map(id=>net.split&&id===net.split.right?net.split.id:id))],score,terrainRank,...(elevation?{terrain:elevation}:{}),...(familiarity?{familiarity}:{})};
 }
-export function generateLoops(data,{position,accuracyM,targetKm,distanceRangeKm=null,terrain=null,training=null}){
+export function generateLoops(data,{position,accuracyM,targetKm,distanceRangeKm=null,terrain=null,training=null,historyHints=null}){
  const g=validateGraph(data);if(!Array.isArray(position)||position.length!==2||!position.every(finite)||!finite(accuracyM)||accuracyM<=0||accuracyM>30||!finite(targetKm)||targetKm<10||targetKm>100)throw Error('DEPART-OU-DISTANCE-NON-QUALIFIE');
  const [a,b,c,d]=g.bbox;if(position[0]<a||position[0]>c||position[1]<b||position[1]>d)return {status:'OUTSIDE',routes:[],work:0};
  const strict=distanceRangeKm!==null;if(strict&&(!Array.isArray(distanceRangeKm)||distanceRangeKm.length!==2||!distanceRangeKm.every(finite)||distanceRangeKm[0]<10||distanceRangeKm[1]>100||distanceRangeKm[0]>targetKm||distanceRangeKm[1]<targetKm))throw Error('PLAGE-NON-QUALIFIEE');
  const target=targetKm*1000,low=strict?distanceRangeKm[0]*1000:target*.75,high=strict?distanceRangeKm[1]*1000:target*1.25,near=snaps(g,position,100);if(!near.length)return {status:'NO_ROAD',routes:[],work:0};
- const budget={work:0,limited:false},result=[],chosenStarts=new Set();
+ const budget={work:0,limited:false},result=[],chosenStarts=new Set(),history=training?historyIndex(historyHints,g.bbox):null;
  for(const [variant,options] of (terrain&&training?[null,training]:[null]).entries())for(const snap of near){
   if(budget.limited||chosenStarts.size>=(terrain&&training?6:3)||result.length>=3&&(!terrain||!training||result.filter(r=>r.terrainRank===0).length>=3))break;
   const net=network(g,snap,terrain,options,target),p=net.nodes[net.start],key=p.map(v=>Math.round(v/5)).join(':')+':'+variant;if(chosenStarts.has(key))continue;chosenStarts.add(key);
@@ -154,7 +158,7 @@ export function generateLoops(data,{position,accuracyM,targetKm,distanceRangeKm=
    const blockedNodes=new Set(first.slice(0,-1).map(i=>net.edges[i].to)),blockedLinks=new Set(first.map(i=>net.edges[i].id));
    const back=dijkstra(net,anchor,budget,{goal:net.start,blockedNodes,blockedLinks,maxCost:target*1.55});
    const second=path(net,back,anchor,net.start);if(!second?.length)continue;
-   const route=makeCandidate(net,[...first,...second],g,position,target,low,high,terrain,training);if(!route)continue;
+   const route=makeCandidate(net,[...first,...second],g,position,target,low,high,terrain,training,history);if(!route)continue;
    // Same start/edge catalogue for candidates within this pass; prevent near-identical loops.
    const links=new Set(route.physical);
    const duplicate=result.findIndex(r=>r.physical.filter(x=>links.has(x)).length/Math.min(r.physical.length,route.physical.length)>.8);
