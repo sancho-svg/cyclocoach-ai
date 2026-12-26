@@ -45,20 +45,20 @@ export function drawRoadMap(ctx,data,frame,{width,height}){
  const cellList=[];for(let i=minX;i<=maxX;i++)for(let j=minY;j<=maxY;j++){const c=data.cells[i+','+j];if(c)cellList.push([i*step,j*step,c]);}
  // Road hierarchy, casings for legibility and separate minor paths.
  for(const type of [7,8,6,5,4,3,2,1,0]){
-  if((type===6||type===4)&&scale<.35)continue;
-  const [color,w]=styles[type],line=Math.max(1.3,Math.min(w,w*Math.max(.5,Math.min(1,scale))));
+  if((type===6||type===4)&&scale<.35||scale<.06&&[3,5,8].includes(type))continue;
+  const [color,w]=styles[type],line=Math.max(.7,Math.min(w,w*Math.max(scale<.06?.16:.5,Math.min(1,scale))));
   ctx.beginPath();for(const [ox,oy,cell] of cellList){const s=cell[type]??[];for(let k=0;k<s.length;k+=4){const a=[ox+s[k],oy+s[k+1]],b=[ox+s[k+2],oy+s[k+3]];
    if(Math.max(a[0],b[0])<x-radius||Math.min(a[0],b[0])>x+radius||Math.max(a[1],b[1])<y-radius||Math.min(a[1],b[1])>y+radius)continue;
    ctx.moveTo(...project(a));ctx.lineTo(...project(b));}}
   ctx.lineCap='round';ctx.lineJoin='round';ctx.setLineDash(type===6?[4,6]:type===8?[8,4]:[]);
-  if([0,1,2,3].includes(type)){ctx.lineWidth=line+2;ctx.strokeStyle='#b9b8ad';ctx.stroke();}
+  if([0,1,2,3].includes(type)){ctx.lineWidth=line+(scale<.06?.8:2);ctx.strokeStyle='#b9b8ad';ctx.stroke();}
   ctx.lineWidth=line;ctx.strokeStyle=color;ctx.stroke();
  }
  ctx.setLineDash([]);ctx.textAlign='center';ctx.textBaseline='middle';
  const occupied=[];for(const [px,py,kind,name] of [...data.places].sort((a,b)=>['city','town','village','suburb','hamlet'].indexOf(a[2])-['city','town','village','suburb','hamlet'].indexOf(b[2]))){
   if(Math.abs(px-x)>radius||Math.abs(py-y)>radius||scale<.12&&!['city','town','village'].includes(kind))continue;
   const [sx,sy]=project([px,py]);if(sx<10||sx>width-10||sy<12||sy>height-12)continue;
-  const size=kind==='city'||kind==='town'?22:17;ctx.font='600 '+size+'px system-ui';const w=ctx.measureText(name).width;
+  const size=scale<.035?(kind==='city'||kind==='town'?19:13):kind==='city'||kind==='town'?22:17;ctx.font='600 '+size+'px system-ui';const w=ctx.measureText(name).width;
   if(occupied.some(([a,b,c,d])=>sx+w/2>a&&sx-w/2<c&&sy+size>b&&sy-size<d))continue;
   occupied.push([sx-w/2-4,sy-size,sx+w/2+4,sy+size]);ctx.lineWidth=4;ctx.strokeStyle='#f8faf5';ctx.strokeText(name,sx,sy);ctx.fillStyle='#455a56';ctx.fillText(name,sx,sy);
  }

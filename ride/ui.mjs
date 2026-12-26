@@ -6,6 +6,7 @@ import {createPairing,OneShotChannel} from './one-shot.mjs';
 import {createLocalAudio} from './audio.mjs';
 import {elevationProfile,drawElevation} from './profile.mjs';
 import {openRoadMap,drawRoadMap,localMapCoverage,mapMB} from './road-map.mjs';
+import {createPositionPreview} from './position-preview.mjs';
 import {createFollower} from './follow.mjs';
 import {createHydration} from './vendor/coach-route-forecast/session/r32m/hydration.mjs';
 const $=id=>document.getElementById(id);
@@ -16,7 +17,9 @@ const nav={locks:navigator.locks,geolocation:navigator.geolocation,bluetooth:{ge
 const source=createBrowserObservations({visible,nav,storage:pairing.storage,makeChannel:(k,o)=>new OneShotChannel(k,o)}),model=createRideView();
 const hydration=createHydration({play:done=>audio.play(done),stop:()=>audio.stop()});
 let phase='setup',busy=true,token=0,timer=null,trace=null,parsed=null,current=null,lastView=null,started=false,stopped=false,readingFile=false;
-let roadMap=null,mapBusy=false,follower=null,navState=null;
+let roadMap=null,mapBusy=false,follower=null,navState=null,previewTimer=null,showWholeTrace=false;
+const previewPhase=()=>['setup','sound','heart','cadence','connect'].includes(phase);
+const preview=createPositionPreview({geo:navigator.geolocation,now,visible,onChange:previewChanged});
 const wake=createWakeControl({visible,onChange:renderWake});
 const fmt=(x,n=0)=>Number.isFinite(x)?x.toLocaleString('fr-FR',{minimumFractionDigits:n,maximumFractionDigits:n}):'—';
 const duration=x=>Number.isFinite(x)?String(Math.floor(x/3600000)).padStart(2,'0')+':'+String(Math.floor(x/60000)%60).padStart(2,'0')+':'+String(Math.floor(x/1000)%60).padStart(2,'0'):'—';
@@ -39,7 +42,30 @@ function update(){
  $('prepareMap').disabled=phase!=='setup'||mapBusy||busy||!!roadMap;
  for(const id of ['gpx','items','zoom']){$(id).disabled=phase!=='setup'||readingFile||busy||(id==='items'&&!parsed)}
 }
-function transition(next){phase=next;$('check').checked=false;update()}
+function mountMap(){
+ const host=$(previewPhase()?'previewMapHost':'rideMapHost');if($('map').parentElement!==host)host.appendChild($('map'));
+}
+function previewChanged(v){
+ if(!previewPhase())return;
+ const label=$('previewPosition'),state=v.state;label.dataset.state=state;
+ const messages={IDLE:'Position non confirmée',SEARCHING:'Recherche de ta position…',FIX:'Position du téléphone · ± '+fmt(v.accuracyM)+' m',DENIED:'Position refusée. Autorise-la dans Chrome ou Android.',TIMEOUT:'Position non obtenue. Réessaie près d’une fenêtre ou dehors.',UNAVAILABLE:'Position indisponible.',IMPRECISE:'Localisation trop imprécise · ± '+fmt(v.accuracyM)+' m',STALE:'Position expirée · nouvelle recherche…',OUTSIDE_PROJECTION:'Position hors zone cartographique.'};
+ const msg=messages[state]??messages.IDLE;if(label.textContent!==msg)label.textContent=msg;
+ $('gpsRetry').hidden=!['DENIED','TIMEOUT','UNAVAILABLE','IMPRECISE','STALE','OUTSIDE_PROJECTION'].includes(state);
+ $('gpsState').textContent=state==='FIX'?'GPS : aperçu · ± '+fmt(v.accuracyM)+' m':'GPS : position non confirmée';
+ routeDraw(null);
+}
+function startPreview(){
+ if(!appScope()||!previewPhase()||!visible())return;
+ preview.start();if(previewTimer===null)previewTimer=setInterval(()=>preview.refresh(),3000);
+}
+function stopPreview(){
+ if(previewTimer!==null){clearInterval(previewTimer);previewTimer=null}
+ preview.stop({preserveDenied:true});
+}
+function transition(next){
+ const wasPreview=previewPhase();phase=next;$('check').checked=false;
+ if(wasPreview&&!previewPhase())stopPreview();mountMap();update();if(previewPhase())routeDraw(null);
+}
 function makeFollower(){follower=trace?createFollower(trace,roadMap):null;navState=null;renderNav();}
 function renderNav(){
  const banner=$('navBanner');banner.hidden=!trace;const n=navState;
@@ -60,16 +86,24 @@ async function loadMap(download=false){
  finally{mapBusy=false;update();}
 }
 function routeDraw(v=null){
- const canvas=$('trace');canvas.hidden=!trace&&!v?.position;if(canvas.hidden){$('mapStatus').textContent=roadMap?'Carte locale prête. Sélectionne un GPX ou connecte le GPS.':'Aucune trace ni position GPS. Carte locale facultative.';return}
- const frame=traceFrame(trace,{width:canvas.width,height:canvas.height,position:v?.position??null,course:v?.course??null,viewWidth:Number($('zoom').value)});
+ const isPreview=previewPhase(),p=isPreview?preview.snapshot():null,centered=isPreview&&!showWholeTrace&&p.position;
+ const outside=!!(centered&&roadMap&&localMapCoverage(roadMap,p.position)==='OUTSIDE');
+ const position=isPreview?(centered&&!outside?p.position:null):v?.position??null;
+ const sourceTrace=trace,canvas=$('trace');
+ $('mapMode').hidden=!isPreview||!trace;$('mapMode').textContent=showWholeTrace?'Recentrer sur moi':'Voir le parcours';
+ const show=!!(sourceTrace||position||roadMap);canvas.hidden=!show;
+ if(!show){$('mapCredit').hidden=true;$('mapStatus').textContent='Le fond de carte local s’affichera après sa préparation.';return}
+ const frame=traceFrame(sourceTrace,{width:canvas.width,height:canvas.height,position,course:isPreview?null:v?.course??null,viewWidth:Number($('zoom').value),overviewBounds:roadMap?.bbox??null});
  const ctx=canvas.getContext('2d');if(!ctx||!frame){$('mapStatus').textContent='Affichage cartographique indisponible.';return}
  ctx.clearRect(0,0,canvas.width,canvas.height);ctx.fillStyle='#e8eee1';ctx.fillRect(0,0,canvas.width,canvas.height);
  const mapped=drawRoadMap(ctx,roadMap,frame,{width:canvas.width,height:canvas.height});
  ctx.strokeStyle='#fff';ctx.lineWidth=10;ctx.lineCap='round';ctx.beginPath();for(const [a,b] of frame.lines){ctx.moveTo(...a);ctx.lineTo(...b)}ctx.stroke();
  ctx.strokeStyle='#087a78';ctx.lineWidth=6;ctx.stroke();
- if(frame.anchor){const [x,y]=frame.anchor;if(Number.isFinite(frame.arrow)){ctx.save();ctx.translate(x,y);ctx.rotate(frame.arrow*Math.PI/180);ctx.fillStyle='#14364d';ctx.strokeStyle='#fff';ctx.lineWidth=5;ctx.beginPath();ctx.moveTo(0,-29);ctx.lineTo(22,22);ctx.lineTo(0,12);ctx.lineTo(-22,22);ctx.closePath();ctx.stroke();ctx.fill();ctx.restore()}else{ctx.fillStyle='#14364d';ctx.beginPath();ctx.arc(x,y,13,0,Math.PI*2);ctx.fill();ctx.strokeStyle='#fff';ctx.lineWidth=4;ctx.stroke()}}
+ if(frame.anchor){const [x,y]=frame.anchor;if(isPreview&&Number.isFinite(p?.accuracyM)){ctx.beginPath();ctx.arc(x,y,Math.max(14,p.accuracyM*frame.scale),0,Math.PI*2);ctx.fillStyle='#267db827';ctx.fill();ctx.strokeStyle='#267db890';ctx.lineWidth=2;ctx.stroke()}
+  if(Number.isFinite(frame.arrow)){ctx.save();ctx.translate(x,y);ctx.rotate(frame.arrow*Math.PI/180);ctx.fillStyle='#14364d';ctx.strokeStyle='#fff';ctx.lineWidth=5;ctx.beginPath();ctx.moveTo(0,-29);ctx.lineTo(22,22);ctx.lineTo(0,12);ctx.lineTo(-22,22);ctx.closePath();ctx.stroke();ctx.fill();ctx.restore()}else{ctx.fillStyle='#14364d';ctx.beginPath();ctx.arc(x,y,13,0,Math.PI*2);ctx.fill();ctx.strokeStyle='#fff';ctx.lineWidth=4;ctx.stroke()}}
  const coverage=localMapCoverage(roadMap,frame.center,frame.radius);
- $('mapStatus').textContent=(frame.orientation==='CAP'?'Cap GPS confirmé':frame.anchor?'Nord carte · cap non confirmé':'Aperçu GPX · position absente')+' · '+(mapped?(coverage==='EDGE'?'Extrait local · bord de zone':'Extrait routier du Calvados'):(roadMap?'Fond routier absent dans cette vue':'Carte non préparée'))+(frame.anchor&&trace&&frame.lines.length===0?' · Trace hors de la fenêtre.':'');
+ const viewLabel=isPreview?(outside?'Position obtenue hors de la carte locale · aperçu':frame.anchor?'Carte centrée sur ta position · nord en haut':showWholeTrace&&trace?'Aperçu du parcours':trace?'Aperçu GPX · position non confirmée':'Aperçu de la zone locale · position non confirmée'):(frame.orientation==='CAP'?'Cap GPS confirmé':frame.anchor?'Nord carte · cap non confirmé':trace?'Aperçu GPX · position absente':'Aperçu de la carte locale');
+ $('mapStatus').textContent=viewLabel+' · '+(mapped?(coverage==='EDGE'&&frame.anchor?'Extrait local · bord de zone':'Extrait routier du Calvados'):(roadMap?'Fond routier absent dans cette vue':'Carte non préparée'))+(frame.anchor&&trace&&frame.lines.length===0?' · Trace hors de la fenêtre.':'');
  $('mapCredit').hidden=!mapped;
 }
 function render(v){
@@ -124,13 +158,15 @@ async function go(){
  }
 }
 function selectTrace(){
- trace=null;follower=null;navState=null;$('gpxPreview').hidden=true;$('elevation').hidden=true;const index=Number($('items').value),item=parsed?.items[index];if(item)try{const s=summary(item);trace=projectTrace(item);$('routeinfo').textContent=(item.type==='trace'?'Trace GPX':'Itinéraire géométrique non routé')+' · '+fmt(s.distanceMetres/1000,2)+' km · '+s.points+' points. Suivi du tracé sans recalcul.';const e=elevationProfile(item);$('gpxPreview').hidden=false;$('gpxLow').textContent=Number.isFinite(e.low)?fmt(e.low)+' m':'—';$('gpxHigh').textContent=Number.isFinite(e.high)?fmt(e.high)+' m':'—';$('gpxCover').textContent=Number.isFinite(e.coverage)?fmt(e.coverage*100)+' %':'—';$('elevation').hidden=!drawElevation($('elevation'),e);$('gpxQualification').textContent=e.paths.length?'Altitudes présentes dans le GPX, non vérifiées. Les lacunes ne sont pas comblées. Le tracé original est conservé.':'Altitudes insuffisantes pour une courbe. Le tracé original est conservé.';}catch{$('routeinfo').textContent='Trace non exploitable par la projection actuelle.'}
+ showWholeTrace=false;trace=null;follower=null;navState=null;$('gpxPreview').hidden=true;$('elevation').hidden=true;const index=Number($('items').value),item=parsed?.items[index];if(item)try{const s=summary(item);trace=projectTrace(item);$('routeinfo').textContent=(item.type==='trace'?'Trace GPX':'Itinéraire géométrique non routé')+' · '+fmt(s.distanceMetres/1000,2)+' km · '+s.points+' points. Suivi du tracé sans recalcul.';const e=elevationProfile(item);$('gpxPreview').hidden=false;$('gpxLow').textContent=Number.isFinite(e.low)?fmt(e.low)+' m':'—';$('gpxHigh').textContent=Number.isFinite(e.high)?fmt(e.high)+' m':'—';$('gpxCover').textContent=Number.isFinite(e.coverage)?fmt(e.coverage*100)+' %':'—';$('elevation').hidden=!drawElevation($('elevation'),e);$('gpxQualification').textContent=e.paths.length?'Altitudes présentes dans le GPX, non vérifiées. Les lacunes ne sont pas comblées. Le tracé original est conservé.':'Altitudes insuffisantes pour une courbe. Le tracé original est conservé.';}catch{$('routeinfo').textContent='Trace non exploitable par la projection actuelle.'}
  makeFollower();routeDraw(null);
 }
 $('gpx').addEventListener('change',async()=>{
- if(phase!=='setup'||readingFile)return;const f=$('gpx').files[0];readingFile=true;update();parsed=null;trace=null;follower=null;navState=null;renderNav();$('gpxPreview').hidden=true;$('elevation').hidden=true;$('items').replaceChildren();try{if(!f||f.size>MAX_BYTES)throw Error('GPX');parsed=parseGPX(new Uint8Array(await f.arrayBuffer()));for(const [i,item] of parsed.items.entries()){const o=document.createElement('option');o.value=String(i);o.textContent=item.name||'Trace '+(i+1);$('items').appendChild(o)}selectTrace()}catch{$('routeinfo').textContent='GPX invalide ou non pris en charge.';routeDraw(null)}finally{readingFile=false;update()}
+ if(phase!=='setup'||readingFile)return;const f=$('gpx').files[0];readingFile=true;update();parsed=null;showWholeTrace=false;trace=null;follower=null;navState=null;renderNav();$('gpxPreview').hidden=true;$('elevation').hidden=true;$('items').replaceChildren();try{if(!f||f.size>MAX_BYTES)throw Error('GPX');parsed=parseGPX(new Uint8Array(await f.arrayBuffer()));for(const [i,item] of parsed.items.entries()){const o=document.createElement('option');o.value=String(i);o.textContent=item.name||'Trace '+(i+1);$('items').appendChild(o)}selectTrace()}catch{$('routeinfo').textContent='GPX invalide ou non pris en charge.';routeDraw(null)}finally{readingFile=false;update()}
 });
-$('prepareMap').addEventListener('click',()=>void loadMap(true));$('items').addEventListener('change',selectTrace);$('zoom').addEventListener('change',()=>routeDraw(null));$('check').addEventListener('change',update);$('go').addEventListener('click',go);$('stop').addEventListener('click',()=>{void stop()});
-document.addEventListener('visibilitychange',()=>{if(!visible()&&['connecting','check','dura','riding'].includes(phase))void stop('Écran masqué : interruption de sécurité.')});
-window.addEventListener('pagehide',()=>{if(['connecting','check','dura','riding'].includes(phase)){hydration.end();audio.stop();wake.close();void source.stop()}});
-if(!appScope()){busy=false;transition('blocked');status('Adresse non autorisée. Aucune acquisition.')}else{update();render(null);pairing.load().finally(()=>{busy=false;update();void loadMap(false)})}
+$('gpsRetry').addEventListener('click',()=>{if(previewPhase()&&appScope()&&visible())preview.retry()});$('mapMode').addEventListener('click',()=>{if(previewPhase()&&trace){showWholeTrace=!showWholeTrace;routeDraw(null)}});$('prepareMap').addEventListener('click',()=>void loadMap(true));$('items').addEventListener('change',selectTrace);$('zoom').addEventListener('change',()=>routeDraw(null));$('check').addEventListener('change',update);$('go').addEventListener('click',go);$('stop').addEventListener('click',()=>{void stop()});
+document.addEventListener('visibilitychange',()=>{if(previewPhase()){if(!visible())stopPreview();else startPreview();}else if(!visible()&&['connecting','check','dura','riding'].includes(phase))void stop('Écran masqué : interruption de sécurité.')});
+window.addEventListener('pagehide',()=>{stopPreview();if(['connecting','check','dura','riding'].includes(phase)){hydration.end();audio.stop();wake.close();void source.stop()}});
+if(!appScope()){busy=false;transition('blocked');status('Adresse non autorisée. Aucune acquisition.')}else{update();render(null);startPreview();pairing.load().finally(()=>{busy=false;update();void loadMap(false)})}
+
+window.addEventListener('pageshow',e=>{if(e.persisted&&previewPhase()&&appScope()&&visible())startPreview()});
