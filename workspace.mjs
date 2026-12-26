@@ -14,7 +14,7 @@ export function activityPicker(reports,index=0,month='all'){
 }
 export function workspacePanels(scope,items,active){
  const selected=items.some(x=>x.id===active)?active:items[0].id;
- return `<div class="workspace" data-workspace="${esc(scope)}"><div class="workspace-switch" aria-label="Rubriques de ${esc(scope)}">${items.map(x=>`<button type="button" data-workspace-view="${esc(x.id)}" aria-controls="${esc(scope)}-${esc(x.id)}" aria-pressed="${selected===x.id}" ${selected===x.id?'class="selected"':''}>${esc(x.label)}</button>`).join('')}</div>${items.map(x=>`<div class="workspace-panel" id="${esc(scope)}-${esc(x.id)}" data-workspace-panel="${esc(x.id)}" ${selected===x.id?'':'hidden'}>${x.html}</div>`).join('')}</div>`;
+ return `<div class="workspace" data-workspace="${esc(scope)}"><div class="workspace-switch" aria-label="Rubriques de ${esc(scope)}">${items.map(x=>`<button type="button" data-workspace-view="${esc(x.id)}" aria-controls="${esc(scope)}-${esc(x.id)}" aria-pressed="${selected===x.id}" ${selected===x.id?'class="selected"':''}>${esc(x.label)}</button>`).join('')}</div>${items.map(x=>`<div class="workspace-panel" id="${esc(scope)}-${esc(x.id)}" data-workspace-panel="${esc(x.id)}" ${selected===x.id?'':'hidden'}${selected!==x.id&&typeof x.html==='function'?' data-deferred-panel':''}>${typeof x.html==='function'?(selected===x.id?x.html():''):x.html}</div>`).join('')}</div>`;
 }
 export const zonesColors=['#77949c','#5297ad','#39956d','#c4a03e','#ce7748','#a74957','#78355a'];
 export function zoneRows(cardiac){

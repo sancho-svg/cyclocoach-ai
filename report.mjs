@@ -31,3 +31,16 @@ export function sportScore(r,session,e=evaluate(r)){
  if(plan===null||!session||session.type!=="cadence"||!Number.isFinite(e.score)||!session.cadenceTargets||!r.bands?.every((b,i)=>JSON.stringify(b.target)===JSON.stringify(session.cadenceTargets[i])))return null;
  return (plan+e.score)/2;
 }
+
+// Same coefficient as report(), without ranks, orientation, or sport scores.
+export function coefficientLookup(history,weatherFor){
+ const previous=independentHistory(history);
+ const efficiency=r=>r.cardiac?.coverage>=.8&&f(r.efficiency?.speedHr)?r.efficiency.speedHr:null;
+ return r=>{
+  const e=efficiency(r),s=r.summary??{},w=weatherFor(r);
+  if(!(e>0)||!w||!f(s.hr))return null;
+  const values=previous.filter(x=>Date.parse(x.date)<Date.parse(r.date)&&f(x.summary?.hr)&&Math.abs(x.summary.hr-s.hr)<=5&&weatherCompare(w,weatherFor(x))==='Météo déclarée similaire'&&match(r.route,x.route)).map(efficiency).filter(x=>f(x)&&x>0).sort((a,b)=>a-b);
+  if(values.length<3)return null;
+  return 100*e/((values[Math.floor((values.length-1)/2)]+values[Math.floor(values.length/2)])/2);
+ };
+}

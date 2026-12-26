@@ -1,5 +1,5 @@
 import {sameActivity} from './dedup.mjs';
-export function independentHistory(history){const kept=[];for(const r of history){if(!kept.some(x=>x===r||sameActivity({report:x},{report:r})))kept.push(r);}return kept;}
+export function independentHistory(history){const kept=[],seen=new Set(),byDate=new Map();for(const r of history){if(seen.has(r))continue;seen.add(r);const d=Date.parse(r?.date),group=Number.isFinite(d)?byDate.get(d)??[]:[];if(group.some(x=>sameActivity({report:x},{report:r})))continue;kept.push(r);if(Number.isFinite(d)){group.push(r);byDate.set(d,group)}}return kept;}
 const f=Number.isFinite;
 export function evaluate(r,history=[]){
  history=independentHistory(history);
