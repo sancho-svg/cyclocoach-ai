@@ -1,0 +1,3 @@
+© OpenStreetMap contributors — https://www.openstreetmap.org/copyright
+Database derived from the supplied Calvados extract under the ODbL 1.0: https://opendatacommons.org/licenses/odbl/1-0/
+Data: EPSG:2154, integer metres. Concatenate part-*.bin in lexical order, decompress gzip to JSON. Cells are 2000m square with lines in per-cell local coordinates as [x1,y1,x2,y2,...], keyed by rendering class. Places: [x,y,place,name]. Junctions: [x,y,[[way id,bearing away from node,name],...]]. Geometry is not a routable graph, and coverage/access/currentness are not guaranteed. Source extract SHA256 73202b50c13c19fe9a2f8504da47c7c43215ee80ce80edbc52c8aa91a402a01b

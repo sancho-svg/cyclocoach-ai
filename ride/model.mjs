@@ -43,7 +43,7 @@ export function createRideView(){
   if(gps)try{projected=forward(g.lat,g.lon)}catch{}
   const speed=gps&&ms(g.timestamp)&&now-g.timestamp<=2000?speedDisplay({...e,at:now}):{available:false,text:'Vitesse GPS : —'};
   return {active,elapsedMs:startedAt===null?null:Math.max(0,(endedAt??now)-startedAt),rollingMs,distanceM:rollingMs?distanceM:null,averageKmh:rollingMs?distanceM/(rollingMs/3600000)/1000:null,
-   speedKmh:speed.available?g.speedMps*3.6:null,heart:freshBLE(e,now,'heart'),cadence:freshBLE(e,now,'cadence'),gpsObserved:gps,gpsAccuracyM:gps?g.accuracyM:null,position:projected,course:gps&&projected?course.current(now):null,comfortRange:null,slopePercent:null,...flags};
+   speedKmh:speed.available?g.speedMps*3.6:null,heart:freshBLE(e,now,'heart'),cadence:freshBLE(e,now,'cadence'),gpsObserved:gps,gpsTimestamp:gps?g.timestamp:null,gpsAccuracyM:gps?g.accuracyM:null,position:projected,course:gps&&projected?course.current(now):null,comfortRange:null,slopePercent:null,...flags};
  }
  return Object.freeze({start,accept,gap,stop,display});
 }
@@ -56,17 +56,17 @@ export function projectTrace(item){
  return {parts,bounds:[minX,minY,maxX,maxY],stats,type:item.type,...flags};
 }
 export function traceFrame(trace,{width,height,position=null,course=null,viewWidth=600}={}){
- if(!trace||!Array.isArray(trace.parts)||!finite(width)||!finite(height)||width<20||height<20||width>4096||height>4096||!VIEW_WIDTHS.includes(viewWidth))return null;
- let project,anchor=null,arrow=null,orientation='NORD',center,radius=Infinity;
+ if((!trace&&!position)||trace&&!Array.isArray(trace.parts)||!finite(width)||!finite(height)||width<20||height<20||width>4096||height>4096||!VIEW_WIDTHS.includes(viewWidth))return null;
+ let project,anchor=null,arrow=null,orientation='NORD',center,radius=Infinity,scale;
  if(Array.isArray(position)&&position.length===2&&position.every(finite)){
-  center=position;const viewport=createViewport({width,height,viewWidth,course,center});project=viewport.project;anchor=viewport.anchor;arrow=viewport.relativeArrow;radius=viewport.radius;orientation=viewport.orientation;
+  center=position;const viewport=createViewport({width,height,viewWidth,course,center});project=viewport.project;anchor=viewport.anchor;arrow=viewport.relativeArrow;radius=viewport.radius;scale=viewport.scale;orientation=viewport.orientation;
  }else{
-  const [a,b,c,d]=trace.bounds;center=[(a+c)/2,(b+d)/2];const scale=Math.min((width-20)/Math.max(1,c-a),(height-20)/Math.max(1,d-b));
-  project=([x,y])=>[width/2+(x-center[0])*scale,height/2-(y-center[1])*scale];
+  const [a,b,c,d]=trace.bounds;center=[(a+c)/2,(b+d)/2];scale=Math.min((width-20)/Math.max(1,c-a),(height-20)/Math.max(1,d-b));
+  radius=Math.hypot(width,height)/2/scale;project=([x,y])=>[width/2+(x-center[0])*scale,height/2-(y-center[1])*scale];
  }
- const lines=[];for(const seg of trace.parts)for(let i=1;i<seg.length;i++){
+ const lines=[];for(const seg of trace?.parts??[])for(let i=1;i<seg.length;i++){
   const a=seg[i-1],b=seg[i];if(Math.max(a[0],b[0])<center[0]-radius||Math.min(a[0],b[0])>center[0]+radius||Math.max(a[1],b[1])<center[1]-radius||Math.min(a[1],b[1])>center[1]+radius)continue;
   lines.push([project(a),project(b)]);
  }
- return {lines,anchor,arrow,orientation,...flags};
+ return {lines,anchor,arrow,orientation,center,radius,project,scale,...flags};
 }
