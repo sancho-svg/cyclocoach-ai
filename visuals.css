@@ -52,3 +52,5 @@
 
 .loading-data progress{display:block;width:100%;height:10px;accent-color:#08765e;margin:10px 0}.loading-data h2{margin-bottom:8px}.loading-data p{margin:8px 0}.loading-data small{color:var(--muted)}
 .training-route-card{margin:13px 0;padding:14px;background:#e8f4ef;border:1px solid #bcdfd1;border-radius:13px;color:#234c45}.training-route-card h3{margin:0 0 7px;font-size:16px}.training-route-card p{margin:0 0 10px;font-size:13px}.training-route-card .primary-action{margin:0;min-height:44px}
+
+.saved-route-shortcut{border:1px solid #bfddd0;border-radius:12px;background:#e9f5ee;padding:10px;margin:8px 0}.saved-route-shortcut p{font-size:.84rem;margin:5px 0}.saved-route-shortcut button{margin:4px 0;background:#176653;color:white}

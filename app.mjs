@@ -60,7 +60,9 @@ function offerButton(p,day){
  if(p?.type==='repos'||p?.environment==='indoor'||!p?.A?.minutes)return '';
  if(!routeRange(p))return '<p class="notice">Parcours non proposés : distance non estimable ou hors de la zone de calcul 10–100 km.</p>';
  const id=String(++routeOfferSeq);routeOffers.set(id,{p,day});
- return '<div class="training-route-card"><h3>Parcours pour cette séance</h3><p>Jusqu’à trois boucles dans la plage de distance du coach, depuis ta position. D+ estimé selon les données IGN disponibles ; lacunes signalées.</p><button type="button" class="primary-action" data-route-offer="'+id+'">Voir les parcours proposés</button></div>';
+ const saved=sessions.filter(s=>s.day===day&&s.type===p.type&&s.chosenRoute&&Number.isInteger(s.minutes)&&s.minutes>0&&s.minutes<=600&&Number.isFinite(s.chosenRoute.distanceM)&&Array.isArray(s.routePhases)&&typeof s.created==='string'&&/^\d{4}-\d{2}-\d{2}T[0-9:.Z+-]+$/.test(s.created)).slice().sort((a,b)=>Date.parse(b.created)-Date.parse(a.created));
+ const resume=saved.length?'<div class="saved-route-shortcut"><strong>Parcours déjà enregistré</strong>'+saved.slice(0,3).map((s,i)=>'<p>'+s.minutes+' min · '+fmt(s.chosenRoute.distanceM/1000)+' km · prescription conservée</p><button type="button" data-open-saved-route="'+s.created+'">'+(i===0?'Reprendre mon parcours enregistré':'Ouvrir le parcours enregistré '+(i+1))+'</button>').join('')+(saved.length>3?'<p>Autres parcours dans Coach → Prescriptions.</p>':'')+'</div>':'';
+ return '<div class="training-route-card"><h3>Parcours pour cette séance</h3>'+resume+'<p>Jusqu’à trois boucles dans la plage de distance du coach, depuis ta position. D+ estimé selon les données IGN disponibles ; lacunes signalées.</p><button type="button" class="primary-action" data-route-offer="'+id+'">Voir les parcours proposés</button></div>';
 }
 document.addEventListener('click',e=>{
  if(e.target.closest?.('a[href="./ride/index.html"]'))try{sessionStorage.removeItem(DRAFT_KEY)}catch{}
