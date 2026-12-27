@@ -14,7 +14,7 @@ import {createLocalAudio} from './audio.mjs';
 import {elevationProfile,drawElevation} from './profile.mjs';
 import {openRoadMap,drawRoadMap,localMapCoverage,mapMB} from './road-map.mjs';
 import {createPositionPreview} from './position-preview.mjs';
-import {bindMapPinch,zoomMapFrame,MIN_MAP_WIDTH,MAX_TRACK_WIDTH} from './map-zoom.mjs';
+import {bindMapPinch,zoomMapFrame,MIN_MAP_WIDTH,MAX_TRACK_WIDTH,createCyclistZoom} from './map-zoom.mjs';
 import {loopItem,loopGPX} from './loop-trace.mjs';
 import {createFollower} from './follow.mjs';
 import {createHydration} from './vendor/coach-route-forecast/session/r32m/hydration.mjs';
@@ -31,7 +31,8 @@ let roadMap=null,mapBusy=false,follower=null,navState=null,previewTimer=null,sho
 let routeWorker=null,routeBusy=false,loopCandidates=[],generatedSelection=null;
 let rejoinWorker=null,rejoinReady='IDLE',rejoinPending=null,connector=null,connectorFollower=null,connectorNav=null,rejoinSeq=0,rejoinCooldown=0,rejoinAttempts=0,rejoinNotice=null,incidentAnchor=null,rejoinFailure='';
 let trainingDraft=null,trainingStarted=false,trainingSaved=false,trainingSaving=false,loopDeparture=null;
-let trackingWidth=600,overviewZoom=null,mapFrame=null,drawnView=null,mapPaint=null;
+const cyclistZoom=createCyclistZoom();
+let overviewZoom=null,mapFrame=null,drawnView=null,mapPaint=null;
 const previewPhase=()=>['setup','sound','heart','cadence','connect'].includes(phase);
 const preview=createPositionPreview({geo:navigator.geolocation,now,visible,onChange:previewChanged});
 const wake=createWakeControl({visible,onChange:renderWake});
@@ -221,16 +222,17 @@ function routeDraw(v=null){
  const isPreview=previewPhase(),p=isPreview?preview.snapshot():null,centered=isPreview&&!showWholeTrace&&p.position;
  const outside=!!(centered&&roadMap&&localMapCoverage(roadMap,p.position)==='OUTSIDE');
  const position=isPreview?(centered&&!outside?p.position:null):v?.position??null;
+ if(!isPreview)cyclistZoom.observe(v,now());
  const sourceTrace=trace,canvas=$('trace');
  $('mapMode').hidden=!isPreview||!trace;$('mapMode').textContent=showWholeTrace?'Recentrer sur moi':'Voir le parcours';
  const show=!!(sourceTrace||position||roadMap);canvas.hidden=!show;
  if(show){const r=canvas.getBoundingClientRect(),size=mapCanvasSize(expansion.active(),r.width,r.height,window.devicePixelRatio);
   if(canvas.width!==size.width||canvas.height!==size.height){gestures.cancel();canvas.width=size.width;canvas.height=size.height;}
  }
- if(!show){mapFrame=null;updateFullscreen();$('mapControls').hidden=true;$('mapCredit').hidden=true;$('mapStatus').textContent='Le fond de carte local s’affichera après sa préparation.';return}
- const frame=traceFrame(sourceTrace,{width:canvas.width,height:canvas.height,position,course:isPreview?null:v?.course??null,viewWidth:trackingWidth,overviewBounds:roadMap?.bbox??null,overviewCenter:overviewZoom?.center??null,overviewViewWidth:overviewZoom?.width??null});
- const ctx=canvas.getContext('2d');if(!ctx||!frame){mapFrame=null;updateFullscreen();$('mapControls').hidden=true;$('mapStatus').textContent='Affichage cartographique indisponible.';return}
- mapFrame=frame;updateFullscreen();canvas.dataset.viewWidth=String(frame.viewWidth);updateMapControls();
+ if(!show){mapFrame=null;delete canvas.dataset.camera;updateFullscreen();$('mapControls').hidden=true;$('mapCredit').hidden=true;$('mapStatus').textContent='Le fond de carte local s’affichera après sa préparation.';return}
+ const frame=traceFrame(sourceTrace,{width:canvas.width,height:canvas.height,position,course:isPreview?null:v?.course??null,viewWidth:cyclistZoom.width(),overviewBounds:roadMap?.bbox??null,overviewCenter:overviewZoom?.center??null,overviewViewWidth:overviewZoom?.width??null});
+ const ctx=canvas.getContext('2d');if(!ctx||!frame){mapFrame=null;delete canvas.dataset.camera;updateFullscreen();$('mapControls').hidden=true;$('mapStatus').textContent='Affichage cartographique indisponible.';return}
+ mapFrame=frame;updateFullscreen();canvas.dataset.viewWidth=String(frame.viewWidth);canvas.dataset.camera=frame.anchor?cyclistZoom.mode():'OVERVIEW';updateMapControls();
  ctx.clearRect(0,0,canvas.width,canvas.height);ctx.fillStyle='#e8eee1';ctx.fillRect(0,0,canvas.width,canvas.height);
  const mapped=drawRoadMap(ctx,roadMap,frame,{width:canvas.width,height:canvas.height});
  ctx.strokeStyle='#fff';ctx.lineWidth=10;ctx.lineCap='round';ctx.beginPath();for(const [a,b] of frame.lines){ctx.moveTo(...a);ctx.lineTo(...b)}ctx.stroke();
@@ -238,7 +240,7 @@ function routeDraw(v=null){
  if(phase==='riding'&&connector){ctx.beginPath();for(let i=1;i<connector.points.length;i++){ctx.moveTo(...frame.project(connector.points[i-1]));ctx.lineTo(...frame.project(connector.points[i]));}ctx.strokeStyle='#fff';ctx.lineWidth=12;ctx.stroke();ctx.strokeStyle='#b5631b';ctx.lineWidth=8;ctx.stroke();}
  if(isPreview&&showWholeTrace&&generatedSelection?.generated){const [sx,sy]=frame.project(generatedSelection.generated.points[0]);ctx.beginPath();ctx.arc(sx,sy,10,0,Math.PI*2);ctx.fillStyle='#174e45';ctx.fill();ctx.strokeStyle='#fff';ctx.lineWidth=4;ctx.stroke();}
  if(frame.anchor){const [x,y]=frame.anchor;if(isPreview&&Number.isFinite(p?.accuracyM)){ctx.beginPath();ctx.arc(x,y,Math.max(14,p.accuracyM*frame.scale),0,Math.PI*2);ctx.fillStyle='#267db827';ctx.fill();ctx.strokeStyle='#267db890';ctx.lineWidth=2;ctx.stroke()}
-  if(Number.isFinite(frame.arrow)){ctx.save();ctx.translate(x,y);ctx.rotate(frame.arrow*Math.PI/180);ctx.fillStyle='#14364d';ctx.strokeStyle='#fff';ctx.lineWidth=5;ctx.beginPath();ctx.moveTo(0,-29);ctx.lineTo(22,22);ctx.lineTo(0,12);ctx.lineTo(-22,22);ctx.closePath();ctx.stroke();ctx.fill();ctx.restore()}else{ctx.fillStyle='#14364d';ctx.beginPath();ctx.arc(x,y,13,0,Math.PI*2);ctx.fill();ctx.strokeStyle='#fff';ctx.lineWidth=4;ctx.stroke()}}
+  if(Number.isFinite(frame.arrow)){ctx.beginPath();ctx.arc(x,y,33,0,Math.PI*2);ctx.fillStyle='#fff';ctx.fill();ctx.strokeStyle='#14364d';ctx.lineWidth=3;ctx.stroke();ctx.save();ctx.translate(x,y);ctx.rotate(frame.arrow*Math.PI/180);ctx.fillStyle='#14364d';ctx.strokeStyle='#fff';ctx.lineWidth=5;ctx.beginPath();ctx.moveTo(0,-29);ctx.lineTo(22,22);ctx.lineTo(0,12);ctx.lineTo(-22,22);ctx.closePath();ctx.stroke();ctx.fill();ctx.restore()}else{ctx.fillStyle='#14364d';ctx.beginPath();ctx.arc(x,y,18,0,Math.PI*2);ctx.fill();ctx.strokeStyle='#fff';ctx.lineWidth=4;ctx.stroke()}}
  const coverage=localMapCoverage(roadMap,frame.center,frame.radius);
  const viewLabel=isPreview?(outside?'Position obtenue hors de la carte locale · aperçu':frame.anchor?'Carte centrée sur ta position · nord en haut':showWholeTrace&&trace?'Aperçu du parcours':trace?'Aperçu GPX · position non confirmée':'Aperçu de la zone locale · position non confirmée'):(frame.orientation==='CAP'?'Cap GPS confirmé':frame.anchor?'Nord carte · cap non confirmé':trace?'Aperçu GPX · position absente':'Aperçu de la carte locale');
  $('mapStatus').textContent=viewLabel+' · '+(mapped?(coverage==='EDGE'&&frame.anchor?'Extrait local · bord de zone':'Extrait routier du Calvados'):(roadMap?'Fond routier absent dans cette vue':'Carte non préparée'))+(frame.anchor&&trace&&frame.lines.length===0?' · Trace hors de la fenêtre.':'');
@@ -252,17 +254,19 @@ function canZoom(){
 function updateMapControls(){
  const f=mapFrame;$('mapControls').hidden=!f;if(!f)return;
  const allowed=canZoom(),max=f.anchor===null?Math.max(MAX_TRACK_WIDTH,f.fitWidth??0):MAX_TRACK_WIDTH;
- $('mapScale').textContent='Vue : '+(f.viewWidth>=1000?fmt(f.viewWidth/1000,1)+' km':fmt(f.viewWidth)+' m');
- $('zoomOut').disabled=!allowed||f.viewWidth>=max-.01;$('zoomIn').disabled=!allowed||f.viewWidth<=MIN_MAP_WIDTH+.01;$('zoomReset').disabled=!allowed;
+ const mode=f.anchor?cyclistZoom.mode():'OVERVIEW';$('mapControls').dataset.camera=mode;
+ $('mapScale').textContent=(f.viewWidth>=1000?fmt(f.viewWidth/1000,1)+' km':fmt(f.viewWidth)+' m');
+ $('zoomMode').textContent=mode==='AUTO'?'Auto':mode==='MANUAL'?'Manuel':previewPhase()&&showWholeTrace?'Parcours':'Aperçu';
+ $('zoomOut').disabled=!allowed||f.viewWidth>=max-.01;$('zoomIn').disabled=!allowed||f.viewWidth<=MIN_MAP_WIDTH+.01;$('zoomReset').disabled=!allowed;$('zoomReset').setAttribute('aria-label','Recentrer sur le cycliste · zoom automatique');
 }
 function repaintMap(){if(mapPaint===null)mapPaint=requestAnimationFrame(()=>{mapPaint=null;routeDraw(previewPhase()?null:drawnView)})}
 function applyMapZoom(z){
  if(!z||!canZoom())return;
- if(z.kind==='tracking')trackingWidth=z.width;else overviewZoom={center:z.center,width:z.width};
+ if(z.kind==='tracking')cyclistZoom.manual(z.width);else overviewZoom={center:z.center,width:z.width};
  repaintMap();
 }
 function zoomStep(ratio){if(!canZoom())return;const f=mapFrame,mid=f.anchor??[f.width/2,f.height/2];applyMapZoom(zoomMapFrame(f,mid,mid,ratio))}
-function resetMapZoom(){if(!canZoom())return;trackingWidth=600;overviewZoom=null;repaintMap()}
+function resetMapZoom(){if(!canZoom())return;gestures.cancel();cyclistZoom.recenter();showWholeTrace=false;overviewZoom=null;repaintMap()}
 const gestures=bindMapPinch($('trace'),{enabled:canZoom,getFrame:()=>mapFrame,onZoom:applyMapZoom});
 function canExpand(){return !!mapFrame&&appScope()&&visible()&&!busy&&!mapBusy&&!readingFile&&!routeBusy&&!sensorBusy&&!sensorChoice&&(['setup','check','dura','done'].includes(phase)||phase==='riding'&&stationarity.allowed(now()))}
 function updateFullscreen(){
@@ -353,7 +357,7 @@ async function go(){
   catch{if(g===token)await stop('Connexion refusée ou interrompue.')}
  }else if(phase==='check'){transition('dura');status('Le compteur est indépendant de l’application.')}
  else if(phase==='dura'){
-  started=true;model.start(now());transition('riding');wake.riding(true);void wake.arm();status(trainingDraft&&trainingSaved?'Roulage · parcours et repères de séance affichés. Hydratation active selon GPS. Arrêt à l’arrêt.':'Roulage, suivi GPX si sélectionné et hydratation. Arrêt à l’arrêt.');loop();if($('fullStart').checked&&mapFrame&&appScope()&&visible())expansion.open();
+  started=true;cyclistZoom.start();overviewZoom=null;showWholeTrace=false;model.start(now());transition('riding');wake.riding(true);void wake.arm();status(trainingDraft&&trainingSaved?'Roulage · parcours et repères de séance affichés. Hydratation active selon GPS. Arrêt à l’arrêt.':'Roulage, suivi GPX si sélectionné et hydratation. Arrêt à l’arrêt.');loop();if($('fullStart').checked&&mapFrame&&appScope()&&visible())expansion.open();
  }
 }
 function selectTrace(){
@@ -501,7 +505,7 @@ $('reviewTraining').addEventListener('click',()=>{if(!$('reviewTraining').hidden
 $('gpx').addEventListener('change',async()=>{
  if(phase!=='setup'||trainingDraft||readingFile||routeBusy||trainingSaved||trainingSaving)return;generatedSelection=null;const f=$('gpx').files[0];readingFile=true;update();parsed=null;showWholeTrace=false;overviewZoom=null;trace=null;follower=null;navState=null;renderNav();$('gpxPreview').hidden=true;$('elevation').hidden=true;$('items').replaceChildren();try{if(!f||f.size>MAX_BYTES)throw Error('GPX');parsed=parseGPX(new Uint8Array(await f.arrayBuffer()));for(const [i,item] of parsed.items.entries()){const o=document.createElement('option');o.value=String(i);o.textContent=item.name||'Trace '+(i+1);$('items').appendChild(o)}selectTrace()}catch{$('routeinfo').textContent='GPX invalide ou non pris en charge.';routeDraw(null)}finally{readingFile=false;update();renderTrainingChoices();if(trainingDraft)$('trainingSaved').textContent='GPX importé : non associé à cette prescription.';}
 });
-$('gpsRetry').addEventListener('click',()=>{if(previewPhase()&&appScope()&&visible())preview.retry()});$('mapMode').addEventListener('click',()=>{if(previewPhase()&&trace){showWholeTrace=!showWholeTrace;overviewZoom=null;gestures.cancel();routeDraw(null)}});$('prepareMap').addEventListener('click',()=>void loadMap(true));$('items').addEventListener('change',selectTrace);$('zoomIn').addEventListener('click',()=>zoomStep(1/1.6));$('zoomOut').addEventListener('click',()=>zoomStep(1.6));$('zoomReset').addEventListener('click',resetMapZoom);$('check').addEventListener('change',update);$('go').addEventListener('click',go);$('stop').addEventListener('click',()=>{void stop()});
+$('gpsRetry').addEventListener('click',()=>{if(previewPhase()&&appScope()&&visible())preview.retry()});$('mapMode').addEventListener('click',()=>{if(previewPhase()&&trace){showWholeTrace=!showWholeTrace;overviewZoom=null;if(!showWholeTrace)cyclistZoom.recenter();gestures.cancel();routeDraw(null)}});$('prepareMap').addEventListener('click',()=>void loadMap(true));$('items').addEventListener('change',selectTrace);$('zoomIn').addEventListener('click',()=>zoomStep(1/1.6));$('zoomOut').addEventListener('click',()=>zoomStep(1.6));$('zoomReset').addEventListener('click',resetMapZoom);$('check').addEventListener('change',update);$('go').addEventListener('click',go);$('stop').addEventListener('click',()=>{void stop()});
 for(const [kind,[id]] of Object.entries(sensorKinds))$(id).addEventListener('click',()=>openSensorPanel(kind));
 $('sensorConfirm').addEventListener('change',renderSensors);$('sensorConnect').addEventListener('click',()=>void connectIcon());$('sensorCancel').addEventListener('click',()=>{if(!sensorBusy){closeSensorPanel();update()}});
 document.addEventListener('visibilitychange',()=>{if(!visible()){if(expansion.active())expansion.close();stationarity.clear();source.cancelRecovery();if(!sensorBusy)closeSensorPanel();renderSensors();gestures.cancel();if(routeBusy)finishLoops('Calcul interrompu : écran masqué.')}if(previewPhase()){if(!visible())stopPreview();else startPreview();}else if(!visible()&&['connecting','check','dura','riding'].includes(phase))void stop('Écran masqué : interruption de sécurité.')});

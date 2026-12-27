@@ -24,3 +24,32 @@ export function bindMapPinch(canvas,{enabled,getFrame,onZoom}){
  canvas.addEventListener('pointerdown',down);canvas.addEventListener('pointermove',move);canvas.addEventListener('pointerup',up);canvas.addEventListener('pointercancel',up);canvas.addEventListener('lostpointercapture',up);
  return {cancel};
 }
+
+// Cyclist tracking camera only. An explicit manual zoom remains in force until
+// Recentrer; qualified GPS speed selects a stable automatic width in the background.
+export const AUTO_CLOSE_WIDTH=300;
+export function createCyclistZoom(){
+ let auto=AUTO_CLOSE_WIDTH,custom=null,lastFix=null,candidate=null,count=0;
+ function clearPending(){candidate=null;count=0}
+ function observe(v,now){
+  const t=v?.gpsTimestamp,s=v?.speedKmh;
+  if(!v?.gpsObserved||!finite(t)||!finite(now)||now<t||now-t>2000||!finite(s)||s<0||!finite(v.gpsAccuracyM)||v.gpsAccuracyM<=0||v.gpsAccuracyM>25){
+   clearPending();lastFix=null;return width();
+  }
+  if(t===lastFix)return width();
+  if(lastFix!==null&&(t<lastFix||t-lastFix>3000))clearPending();
+  lastFix=t;
+  // Hysteresis around the speed thresholds avoids oscillation when speed varies a little.
+  const next=auto===300?(s>=36?600:s>=21?450:300):auto===450?(s>=36?600:s<=17?300:450):(s<=17?300:s<=31?450:600);
+  if(next===auto){clearPending();return width();}
+  if(next!==candidate){candidate=next;count=1;}else count++;
+  // Two distinct recent fixes, never repeated rendering of the same GPS fix.
+  if(count>=2){auto=next;clearPending();}
+  return width();
+ }
+ function width(){return custom??auto}
+ function manual(w){if(finite(w)&&w>0)custom=clamp(w,MIN_MAP_WIDTH,MAX_TRACK_WIDTH);return width()}
+ function recenter(){custom=null;return width()}
+ function start(){auto=AUTO_CLOSE_WIDTH;custom=null;lastFix=null;clearPending();return width()}
+ return Object.freeze({observe,width,manual,recenter,start,mode:()=>custom===null?'AUTO':'MANUAL',automaticWidth:()=>auto});
+}

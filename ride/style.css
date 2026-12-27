@@ -90,3 +90,15 @@ body[data-map-expanded=true]{overflow:hidden;overscroll-behavior:none}
 }
 .full-cadence-rep{padding:1px 8px;font-size:10px;font-weight:600;line-height:1.2;color:#435c63;text-align:center}
 @media(max-width:350px){#map[data-expanded=true] .sensor-icon{gap:4px;padding:4px}.sensor-icon svg{width:20px;height:20px}.sensor-icon small{font-size:9px}}
+
+/* RC20: explicit automatic/manual camera status; target icon resets to the rider. */
+.map-controls .map-scale{flex:1;min-width:40px;display:flex;flex-direction:column;align-items:center;gap:2px;line-height:1.15}
+.map-controls .map-scale #mapScale{flex:none;min-width:0;font-size:12px}
+#zoomMode{font-size:10px;font-weight:650;color:#356a5d}
+.map-controls[data-camera=MANUAL] #zoomMode{color:#8b581d}
+.map-controls #zoomReset{display:flex;align-items:center;justify-content:center;gap:4px;padding:5px 8px;min-height:44px;background:#dceee7;color:#175a4b;font-size:11px}
+.map-controls #zoomReset:disabled{background:#edf1f1;color:#819391}
+#zoomReset svg{width:20px;height:20px;flex-shrink:0}
+#map[data-expanded=true] .map-controls .map-scale{flex:none;min-width:0}
+#map[data-expanded=true] .map-controls #mapScale{max-width:54px;font-size:11px}
+#map[data-expanded=true] .map-controls #zoomReset{width:54px;min-height:49px;flex-direction:column;gap:2px;padding:3px 1px;font-size:9px}
