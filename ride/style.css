@@ -35,3 +35,5 @@ body[data-riding=true] main{display:flex;flex-direction:column;gap:7px;padding:6
 .review-training{display:block;width:calc(100% - 16px);min-height:42px;margin:6px 8px;background:#08765e;color:white;font-size:14px}
 
 .history-status{background:#e5eee9;border:1px solid #c7dcd3;border-radius:8px;padding:8px;color:#365b52;font-size:12px;line-height:1.4;margin:8px 0}.history-fit{color:#365b52;font-weight:650}
+
+.rejoin-prep{font-size:12px;padding:8px 10px;background:#edf5f2;border:1px solid #cfe2d9;border-radius:8px;color:#365b52}.nav-banner[data-kind="REJOIN"]{background:#fff0dc;color:#824614;border-color:#e4bd8f}

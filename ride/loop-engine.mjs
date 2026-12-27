@@ -20,7 +20,7 @@ export function validateGraph(g){
  }
  return g;
 }
-function snaps(g,p,maxSnap){
+export function snaps(g,p,maxSnap){
  const a=p[0]-g.bbox[0],b=p[1]-g.bbox[1],out=[];
  for(const [id,l] of g.links.entries()){
   const s=l[7];let best=null;
@@ -34,7 +34,7 @@ function snaps(g,p,maxSnap){
  return out.sort((a,b)=>a.distance-b.distance).slice(0,8);
 }
 function length(shape){let n=0;for(let i=2;i<shape.length;i+=2)n+=Math.hypot(shape[i]-shape[i-2],shape[i+1]-shape[i-1]);return n;}
-function network(g,snap,terrain=null,training=null,target=30000){
+export function network(g,snap,terrain=null,training=null,target=30000){
  const nodes=g.nodes.slice(),links=g.links.slice(),original=links[snap.id],shape=original[7],p=snap.point;
  let start,split=null;
  // Prefer an actual intersection if the projection is within 3 m along its endpoint.
@@ -66,7 +66,7 @@ class Heap{
  push(node,cost){const a=this.a;let i=a.length;a.push([node,cost]);while(i){const p=(i-1)>>1;if(a[p][1]<=cost)break;a[i]=a[p];i=p;a[i]=[node,cost];}}
  pop(){const a=this.a;if(!a.length)return null;const top=a[0],end=a.pop();if(a.length){let i=0;a[0]=end;for(;;){let x=i*2+1;if(x>=a.length)break;if(x+1<a.length&&a[x+1][1]<a[x][1])x++;if(a[x][1]>=end[1])break;a[i]=a[x];i=x;a[i]=end;}}return top;}
 }
-function dijkstra(net,start,budget,{goal=null,blockedNodes=null,blockedLinks=null,maxCost=Infinity}={}){
+export function dijkstra(net,start,budget,{goal=null,blockedNodes=null,blockedLinks=null,maxCost=Infinity}={}){
  const n=net.nodes.length,cost=new Float64Array(n).fill(Infinity),meters=new Float64Array(n).fill(Infinity),prev=new Int32Array(n).fill(-1),q=new Heap();cost[start]=0;meters[start]=0;q.push(start,0);
  for(let row;(row=q.pop())!==null;){
   const [u,d]=row;if(d!==cost[u])continue;if(d>maxCost||u===goal)break;
@@ -79,7 +79,7 @@ function dijkstra(net,start,budget,{goal=null,blockedNodes=null,blockedLinks=nul
  }
  return {cost,meters,prev};
 }
-function path(net,r,start,end){
+export function path(net,r,start,end){
  const edges=[];let u=end;for(let j=0;u!==start&&j<net.nodes.length;j++){const i=r.prev[u];if(i<0)return null;edges.push(i);u=net.edges[i].from}
  return u===start?edges.reverse():null;
 }

@@ -53,8 +53,8 @@ export function qualifiedCues(index,map){
 }
 export function createFollower(trace,map=null){
  if(!trace?.parts?.length)return null;
- const index=indexTrace(trace),cues=qualifiedCues(index,map);let last=null,lastFix=null,miss=0,good=0,off=false,announced=new Set(),pending=null,state={kind:'WAIT',cue:null},lastT=null;
- function reset(){last=null;lastFix=null;miss=0;good=0;off=false;pending=null;state={kind:'WAIT',cue:null};lastT=null}
+ const index=indexTrace(trace),cues=qualifiedCues(index,map);let last=null,lastFix=null,miss=0,good=0,off=false,announced=new Set(),pending=null,state={kind:'WAIT',cue:null},lastT=null,confirmed=null;
+ function reset(){last=null;lastFix=null;miss=0;good=0;off=false;pending=null;state={kind:'WAIT',cue:null};lastT=null;confirmed=null}
  function observe(v){
   if(!v?.gpsObserved||!v.position?.every(finite)||!finite(v.gpsTimestamp)||!finite(v.gpsAccuracyM)||v.gpsAccuracyM>20){last=null;good=0;miss=0;pending=null;state={kind:'WAIT',cue:null};return state}
   if(v.gpsTimestamp===lastFix)return state;
@@ -82,8 +82,9 @@ export function createFollower(trace,map=null){
   const remaining=Math.max(0,index.parts[best.e.part].len-best.s),ahead=cue?cue.s-best.s:null;
   if(cue&&ahead<=85&&ahead>=20&&!announced.has(cue.global))pending={id:cue.global,text:'Sur le tracé, à '+cue.side+' dans '+Math.max(20,Math.round(ahead/10)*10)+' mètres'};
   else if(pending&&typeof pending.id==='number')pending=null;
-  return state={kind:'ON',distance:best.d,remaining,cue:cue?{side:cue.side,ahead}:null};
+  confirmed={part:best.e.part,s:best.s,point:[...best.q],timestamp:v.gpsTimestamp};
+  return state={kind:'ON',progress:{...confirmed},distance:best.d,remaining,cue:cue?{side:cue.side,ahead}:null};
  }
  function takeAnnouncement(){if(!pending)return null;const p=pending;pending=null;if(typeof p.id==='number')announced.add(p.id);return p.text}
- return {observe,takeAnnouncement,reset,cueCount:cues.length,summary:()=>state};
+ return {observe,takeAnnouncement,reset,cueCount:cues.length,summary:()=>state,lastConfirmed:()=>confirmed?{...confirmed,point:[...confirmed.point]}:null};
 }
