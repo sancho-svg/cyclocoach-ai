@@ -1,3 +1,4 @@
+import {sessionTimeline,sessionChartHTML,renderSegmentProgress} from '../session-timeline.mjs';
 import {comparisonModel,renderRoutePreview} from './route-preview.mjs';
 import {createMapExpansion,mapCanvasSize} from './map-fullscreen.mjs';
 import {qualifiedRequest,responseFresh} from './rejoin-engine.mjs';
@@ -371,6 +372,10 @@ function renderTraining(v){
  $('rideTrainingHR').textContent=p.hr?formatRange(p.hr)+' bpm':'—';
  $('rideTrainingClock').textContent=p.state==='ACTIVE'?Math.floor(Math.ceil(p.remainingMs/1000)/60)+' min '+String(Math.ceil(p.remainingMs/1000)%60).padStart(2,'0')+' s · phase':'Fin du temps prévu';
  $('rideTrainingProgress').max=p.totalMs;$('rideTrainingProgress').value=p.elapsedMs;
+ const timeline=sessionTimeline(trainingDraft.blocks),progress=renderSegmentProgress($('rideTrainingTimeline'),timeline,p.elapsedMs);
+ renderSegmentProgress($('fullTrainingTimeline'),timeline,p.elapsedMs);
+ const next=progress?.next?'Ensuite : '+progress.next.name:'';
+ for(const id of ['rideTrainingNext','fullTrainingNext']){$(id).textContent=next;$(id).hidden=!next}
  $('fullTrainingPhase').textContent=$('rideTrainingPhase').textContent;$('fullTrainingTarget').textContent='FC '+$('rideTrainingHR').textContent+' · '+$('rideTrainingClock').textContent;
  $('rideTrainingFoot').textContent='Temps roulant observé ; arrêts et lacunes GPS exclus. '+(p.state==='COMPLETE'?'Ne cherche pas à rattraper un écart.':'Repères de séance, sans correction automatique.');
 }
@@ -475,7 +480,7 @@ function showTrainingContext(){
  $('trainingTitle').textContent=s.type.charAt(0).toUpperCase()+s.type.slice(1)+' · '+s.day.split('-').reverse().join('/');
  $('trainingSummary').textContent=s.minutes+' min · '+formatRange(s.km)+' km · FC du bloc principal '+formatRange(s.hr)+' bpm';
  $('terrainWarning').textContent='D+ cible : '+formatRange(s.gain)+' m ; dénivelé estimé à partir du MNT IGN, pas une mesure de chaussée. Les lacunes sont exclues. '+(s.type==='récupération'?'Vérifie que le terrain est facile.':s.type==='expérimentation'?'La pente du protocole doit être vérifiée séparément.':'Vérifie le terrain avant de partir.')+' Séance à réévaluer le jour même.';
- const list=$('trainingPhases');list.replaceChildren();for(const b of d.blocks){const p=document.createElement('p');p.textContent=b.name+' · '+b.minutes+' min · '+formatRange(b.hr)+' bpm. '+b.instruction;list.appendChild(p)}
+ const list=$('trainingPhases');list.innerHTML=sessionChartHTML(sessionTimeline(d.blocks));for(const b of d.blocks){const p=document.createElement('p');p.textContent=b.name+' · '+b.minutes+' min · '+formatRange(b.hr)+' bpm. '+b.instruction;list.appendChild(p)}
  $('loopDistanceLabel').textContent='Distance prescrite : '+formatRange(d.range)+' km';$('loopDistance').value=String((d.range[0]+d.range[1])/2);$('loopDistance').hidden=true;
  $('generateLoops').textContent='Rechercher les boucles de cette séance';$('downloadLoop').textContent='Télécharger le GPX sélectionné';
  if(d.saved){trainingSaved=true;$('trainingSaved').textContent='Prescription et parcours déjà enregistrés. Le tracé d’origine est conservé ; pour un nouveau départ, demande de nouveaux parcours au coach.';$('saveTrainingRoute').hidden=true;$('generateLoops').hidden=true;const item=loopItem(unpackChosenRoute(s.chosenRoute),0);showLoopItem(item);}

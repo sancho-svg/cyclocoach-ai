@@ -207,3 +207,9 @@
 .week-visual button{min-height:100px;gap:3px;padding:6px 2px;align-content:start}.week-visual .week-day-track{width:18px;height:30px;background:#dce7ed;border-radius:5px;position:relative;overflow:hidden;display:block}.week-visual .week-day-track i{height:0;width:100%;border-radius:4px;position:absolute;bottom:0;left:0;background:var(--session-color,#a0adba)}.week-visual button small{font-size:10px;font-weight:700;color:inherit;white-space:nowrap}
 @media(min-width:760px){.fit-values{grid-template-columns:repeat(4,minmax(0,1fr))}.week-summary{grid-template-columns:repeat(4,minmax(0,1fr))}}
 @media(max-width:350px){.fit-tabs button{font-size:10px}.fit-surface{padding:7px}.fit-explorer{padding:9px}.insight-top span{font-size:10px}}
+
+/* RC28 – actual prescribed FC ranges, with phase lengths proportional to time. */
+.session-chart{background:#f4f8fa;border:1px solid #dce5eb;border-radius:12px;padding:12px 9px 5px;margin:12px 0}
+.session-chart-title{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:0 5px 5px;color:#183950;font-size:13px}
+.session-chart-title small{font-size:10px;color:#50677a;white-space:nowrap}
+.session-chart svg{display:block;width:100%;height:auto;max-height:240px}

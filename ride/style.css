@@ -212,3 +212,22 @@ section.setup,.dashboard{background:#fff;border:1px solid #dce4ee;border-radius:
 .grade-climb[data-state=active]{border-color:#65bc9b;background:#174d46}
 @media(max-height:700px){#map[data-expanded=true] .grade-climb{padding:3px 5px;margin-top:3px;font-size:11px;gap:2px 6px}#map[data-expanded=true] .grade-climb span{font-size:10px}}
 @media(max-height:500px){#map[data-expanded=true] .grade-climb{font-size:10px}#map[data-expanded=true] .grade-climb span{font-size:9px}}
+
+/* RC28 – identical phase proportions throughout the prescription and live display. */
+.session-chart{background:#f5f8fa;border:1px solid #dce5eb;border-radius:10px;padding:9px 6px 3px;margin:9px 0}
+.session-chart-title{display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:12px;color:#183950}
+.session-chart-title small{font-size:10px;color:#50677a;white-space:nowrap}
+.session-chart svg{display:block;width:100%;height:auto;max-height:190px}
+.session-native-progress{position:absolute!important;width:1px!important;height:1px!important;clip-path:inset(50%);overflow:hidden}
+.session-progress{display:flex;gap:3px;height:7px;min-width:0;width:100%;overflow:hidden;margin:3px 0}
+.session-progress[hidden],.training-next[hidden]{display:none}
+.session-segment{display:block;position:relative;flex-basis:0;min-width:0;background:#cadadf;border-radius:3px;box-shadow:inset 0 0 0 1px #aabec5;overflow:hidden}
+.session-segment>i{display:block;height:100%;background:var(--segment);border-radius:3px}
+.session-segment[data-state=active]{box-shadow:inset 0 0 0 2px var(--segment);background:#e8f4ec}
+.training-next{color:#486675;font-size:10px;font-weight:650}
+.full-training .session-progress{flex:1 0 100%;height:6px;margin:0}
+#map[data-expanded=true] .full-training .session-segment{background:#315c5e;box-shadow:inset 0 0 0 1px #65938c}
+#map[data-expanded=true] .full-training .session-segment[data-state=active]{background:#527d72;box-shadow:inset 0 0 0 1px #b4e6d5}
+#map[data-expanded=true] .full-training .session-segment>i{background:#b4e6d5}
+#map[data-expanded=true] .full-training .training-next{color:#cde9e2;font-size:10px;flex:1 0 100%}
+@media(max-height:700px){#map[data-expanded=true] .full-training .training-next{display:none}}
