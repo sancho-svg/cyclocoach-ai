@@ -11,7 +11,7 @@ export class OneShotChannel extends AutoChannel {
    if(ok&&!signal.aborted){
     let lost=false;this.loss=()=>{lost=true};device.addEventListener('gattserverdisconnected',this.loss);
     while(!lost&&!signal.aborted&&device.gatt.connected)await this.sleep(250,signal);
-    if(!signal.aborted)this.state='Signal perdu — pas de reconnexion pendant la sortie';
+    if(!signal.aborted)this.state='Signal perdu — reconnexion manuelle à l’arrêt';
    }
   }finally{this.connectionSettled=true;signal.removeEventListener('abort',abort);this.clean();if(signal.aborted)this.state='Arrêté';}
  }
@@ -29,7 +29,15 @@ export function createPairing({bluetooth,storage}={}){
   if(!d?.gatt||!d.id||Object.entries(selected).some(([k,v])=>k!==kind&&v?.id===d.id))throw Error('Capteur non distinct');
   selected[kind]=d;roles[kind]=d.id;save();return true;
  }
+ async function restore(kind){
+  if(!(kind in SERVICES))throw Error('Capteur inconnu');
+  if(selected[kind])return selected[kind];
+  const known=await bluetooth?.getDevices?.()??[];
+  const d=known.find(d=>d.id===roles[kind]&&d.gatt);
+  if(!d||Object.entries(selected).some(([k,v])=>k!==kind&&v?.id===d.id))return null;
+  selected[kind]=d;return d;
+ }
  function skip(kind){if(!(kind in SERVICES))throw Error('Capteur inconnu');selected[kind]=null;}
  // The source sees only devices explicitly selected for this session, even if getDevices is unsupported.
- return {load,snapshot,choose,skip,devices:()=>Object.values(selected).filter(Boolean),storage:{getItem:k=>k===key?JSON.stringify(Object.fromEntries(Object.keys(roles).map(k=>[k,selected[k]?.id??null]))):null}};
+ return {load,snapshot,choose,skip,restore,devices:()=>Object.values(selected).filter(Boolean),storage:{getItem:k=>k===key?JSON.stringify(Object.fromEntries(Object.keys(roles).map(k=>[k,selected[k]?.id??null]))):null}};
 }

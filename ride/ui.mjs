@@ -3,7 +3,8 @@ import {trainingProgress,departureGate} from './training-progress.mjs';
 import {gainFit,terrainPlot} from '../terrain-profile.mjs';
 import {takeDraft,unpackChosenRoute} from '../training-route.mjs';
 import {saveTrainingRoute} from '../training-route-store.mjs';
-import {createBrowserObservations} from './vendor/native-activity/r32an/browser-observations.mjs';
+import {createBrowserObservations} from './sensor-observations.mjs';
+import {createStationaryGate} from './sensor-stop.mjs';
 import {createWakeControl} from './vendor/native-activity/r32an/wake-control.mjs';
 import {parseGPX,MAX_BYTES,summary} from './vendor/coach-route-weather/legacy/gpx.mjs';
 import {createRideView,projectTrace,traceFrame} from './model.mjs';
@@ -22,6 +23,7 @@ const now=()=>Date.now(), visible=()=>!document.hidden;
 const pairing=createPairing({bluetooth:navigator.bluetooth,storage:localStorage}),audio=createLocalAudio();
 const nav={locks:navigator.locks,geolocation:navigator.geolocation,bluetooth:{getDevices:async()=>pairing.devices()}};
 const source=createBrowserObservations({visible,nav,storage:pairing.storage,makeChannel:(k,o)=>new OneShotChannel(k,o)}),model=createRideView();
+const stationarity=createStationaryGate();let sensorChoice=null,sensorBusy=false;
 const hydration=createHydration({play:done=>audio.play(done),stop:()=>audio.stop()});
 let phase='setup',busy=true,token=0,timer=null,trace=null,parsed=null,current=null,lastView=null,started=false,stopped=false,readingFile=false;
 let roadMap=null,mapBusy=false,follower=null,navState=null,previewTimer=null,showWholeTrace=false;
@@ -37,6 +39,56 @@ const duration=x=>Number.isFinite(x)?String(Math.floor(x/3600000)).padStart(2,'0
 function renderWake(){$('wakeState').textContent='Écran : '+({ACQUIRED:'maintien demandé et accepté',RELEASED:'maintien perdu',REFUSED:'refusé',UNAVAILABLE:'indisponible',REQUESTED:'demande en cours',STOPPED:'arrêté'}[wake.summary().state]??'—')}
 function status(t){$('status').textContent=t}
 function connectionReady(){const c=source.status().channels;return ['heart','cadence'].every(k=>!pairing.snapshot()[k]||c[k]?.settled)}
+const sensorKinds={heart:['sensorHeart','sensorHeartStatus','Polar H10'],cadence:['sensorCadence','sensorCadenceStatus','Wahoo cadence']};
+function sensorMessage(t){$('sensorFeedback').textContent=t;$('sensorFeedback').hidden=!t}
+function closeSensorPanel(){sensorChoice=null;$('sensorPanel').hidden=true;$('sensorConfirm').checked=false;$('sensorConnect').disabled=true}
+function canSensor(kind){
+ if(!appScope()||!visible()||busy||sensorBusy)return false;
+ if(phase==='setup')return !readingFile&&!routeBusy&&!trainingSaving&&!mapBusy;
+ const c=source.status();return ['check','dura','riding'].includes(phase)&&c.state==='READY'&&stationarity.allowed(now())&&c.channels[kind]?.available&&!c.channels[kind]?.linked;
+}
+function renderSensors(){
+ const c=source.status().channels;
+ for(const [kind,[id,label,name]] of Object.entries(sensorKinds)){
+  const s=c[kind],linked=s?.linked===true,pending=s?.pending===true;
+  const text=linked?(s.valid?'Connecté':'Connecté · attente'):(pending?'Connexion…':'Non connecté');
+  const el=$(id);el.dataset.linked=String(linked);el.disabled=linked||!canSensor(kind);
+  if($(label).textContent!==text)$(label).textContent=text;
+  el.setAttribute('aria-label',name+' : '+text+(el.disabled?'':' — connecter à l’arrêt'));
+ }
+ if(sensorChoice&&!sensorBusy&&!canSensor(sensorChoice))closeSensorPanel();
+ if(sensorChoice)$('sensorConnect').disabled=sensorBusy||!$('sensorConfirm').checked||!canSensor(sensorChoice);
+}
+function openSensorPanel(kind){
+ if(!canSensor(kind))return;
+ sensorChoice=kind;$('sensorPanel').hidden=false;$('sensorConfirm').checked=false;
+ $('sensorTitle').textContent=sensorKinds[kind][2];
+ $('sensorHelp').textContent=phase==='setup'?'Associe le capteur avant le départ. La connexion réelle sera établie à l’étape de connexion des capteurs.':'Reconnecte le capteur déjà associé sans relancer le GPS ni l’autre capteur. Si nécessaire, prépare un nouveau capteur avant le départ.';
+ $('sensorConfirmText').textContent=['setup','check'].includes(phase)?'Je suis à l’arrêt, Dura éteint.':'Je suis à l’arrêt ; Dura sur ANT+ ou éteint.';
+ $('sensorConnect').textContent=phase==='setup'?'Associer':'Connecter';
+ sensorMessage('');renderSensors();update();
+}
+async function connectIcon(){
+ const kind=sensorChoice,initial=phase==='setup',g=token;
+ if(!kind||!$('sensorConfirm').checked||!canSensor(kind))return;
+ sensorBusy=true;$('sensorConnect').disabled=true;renderSensors();update();
+ try{
+  if(initial){
+   // requestDevice must be invoked straight from the deliberate click.
+   if(!pairing.snapshot()[kind])await pairing.choose(kind);
+   if(g!==token||phase!=='setup')return;
+   sensorMessage(sensorKinds[kind][2]+' associé · la connexion sera effectuée avant le départ.');
+  }else{
+   const device=await pairing.restore(kind);
+   if(g!==token||!visible()||!stationarity.allowed(now())||!['check','dura','riding'].includes(phase))return;
+   if(!device){sensorMessage('Capteur non associé : fais la première association avant le départ.');return}
+   source.reconnect(kind,device,{explicit:true,atRest:true});
+   sensorMessage(sensorKinds[kind][2]+' : tentative unique. L’icône se colore si la connexion aboutit.');
+  }
+ }catch{sensorMessage('Connexion ou association non confirmée. Réessaie à l’arrêt.')}
+ finally{sensorBusy=false;closeSensorPanel();renderSensors();update()}
+}
+
 function update(){
  const linked=!!(trainingDraft&&trainingSaved&&generatedSelection);
  const gate=phase==='dura'&&linked?departureGate(generatedSelection.generated,drawnView,now()):null;
@@ -49,14 +101,14 @@ function update(){
  $('instruction').textContent=phase==='riding'?'Ne manipule pas le téléphone en roulant. Arrête-toi avant de toucher l’écran.':phase==='setup'?(trainingDraft?(linked?'Parcours enregistré. Tu peux préparer tes capteurs et le guidage.':'Choisis et enregistre la boucle de cette séance, puis prépare le roulage.'):'Propose une boucle ou importe un GPX. Aucun FIT de ton historique ne sera modifié.'):phase==='sound'?'Écoute le bip et le mot Hydratation si une voix française locale est disponible. Ajuste le volume à l’arrêt.':phase==='heart'||phase==='cadence'?'Capteurs réveillés, Dura éteint. Sélection volontaire, aucune association pendant le roulage.':phase==='dura'?'Allume le Dura maintenant. Il doit rester un enregistreur indépendant.':phase==='check'?(connectionReady()?'Les valeurs peuvent attendre une mesure réelle. Une absence reste affichée à —.':'Connexion BLE en cours. Laisse le Dura éteint.'):' ';
  $('routeSetup').hidden=phase!=='setup';$('checkLabel').hidden=!c;$('go').hidden=phase==='riding';
  const required=['setup','connect','check','dura'].includes(phase),can=['setup','sound','heart','cadence','connect','check','dura'].includes(phase);
- $('go').disabled=busy||readingFile||mapBusy||routeBusy||trainingSaving||!appScope()||!can||(required&&!$('check').checked)||(phase==='check'&&!connectionReady())||(phase==='setup'&&!!trainingDraft&&!linked)||(phase==='dura'&&!!trainingDraft&&(!linked||gate?.state!=='NEAR'));
+ $('go').disabled=busy||sensorBusy||!!sensorChoice||readingFile||mapBusy||routeBusy||trainingSaving||!appScope()||!can||(required&&!$('check').checked)||(phase==='check'&&!connectionReady())||(phase==='setup'&&!!trainingDraft&&!linked)||(phase==='dura'&&!!trainingDraft&&(!linked||gate?.state!=='NEAR'));
  $('stop').disabled=!['connecting','check','dura','riding'].includes(phase);
  $('check').disabled=busy||!appScope()||!can;
  $('returnHome').hidden=['connecting','check','dura','riding','stopping'].includes(phase)||busy;
  document.body.dataset.riding=String(phase==='riding');
  $('prepareMap').disabled=phase!=='setup'||mapBusy||routeBusy||busy||!!roadMap;
  for(const id of ['gpx','items']){$(id).hidden=!!trainingDraft;document.querySelector('label[for='+id+']').hidden=!!trainingDraft;$(id).disabled=phase!=='setup'||!!trainingDraft||readingFile||routeBusy||trainingSaving||trainingSaved||busy||(id==='items'&&!parsed)}
- updateLoopUI();
+ updateLoopUI();renderSensors();
 }
 function mountMap(){
  const host=$(previewPhase()?'previewMapHost':'rideMapHost');if($('map').parentElement!==host)host.appendChild($('map'));
@@ -79,7 +131,7 @@ function stopPreview(){
  preview.stop({preserveDenied:true});
 }
 function transition(next){
- const wasPreview=previewPhase();gestures.cancel();phase=next;$('check').checked=false;
+ const wasPreview=previewPhase();gestures.cancel();closeSensorPanel();phase=next;$('check').checked=false;
  if(wasPreview&&!previewPhase())stopPreview();mountMap();update();updateMapControls();renderTraining(drawnView);if(previewPhase())routeDraw(null);
 }
 function updateRejoinPrep(){
@@ -230,16 +282,17 @@ function render(v){
  $('cadenceState').textContent='Wahoo : '+(c.cadence?.linked?(Number.isFinite(v?.cadence)?'mesure valide':'connecté · attente de pédalage'):c.cadence?.state??'—');
  $('distance').textContent=fmt(v?.distanceM==null?null:v.distanceM/1000,2);$('avg').textContent=fmt(v?.averageKmh,1);
  $('elapsed').textContent=duration(v?.elapsedMs);$('moving').textContent=started?duration(v?.rollingMs):'—';
- routeDraw(v);renderNav();renderTraining(v);
+ routeDraw(v);renderNav();renderTraining(v);renderSensors();
 }
 function tick(){
  if(!visible()||!['check','dura','riding'].includes(phase))return;
  try{
   const {event,course}=source.readWithHeading();current={event,course};const t=now();
+  if(!stationarity.observe(event.gps,t)){source.cancelRecovery();if(sensorChoice&&!sensorBusy)closeSensorPanel();}
   if(phase==='riding'){model.accept(event,course,t);lastView=model.display(t);navState=follower?.observe(lastView)??null;monitorRejoin(lastView,t);render(lastView);const g=event.gps;hydration.observe(g.status==='OBSERVED'?{t:g.timestamp,lat:g.lat,lon:g.lon,accuracy:g.accuracyM,speed:g.speedMps}:null,t);if(follower&&audio.ready()&&audio.voice()&&!audio.busy()){const message=takeNavAnnouncement();if(message)audio.speak(message);}
   hydration.pump(t,{voiceReady:audio.ready(),priorityBusy:audio.busy(),visible:visible()});const h=hydration.summary();$('hydrationState').textContent=audio.ready()?'Hydratation : '+Math.floor(h.rollingMs/60000)+' min de roulage qualifié · '+h.requests+' rappel(s)':'Hydratation : son indisponible';}
   else{const tmp=createRideView();tmp.start(event.at);tmp.accept(event,course,t);const v=tmp.display(t);render({...v,elapsedMs:null});update()}
- }catch{if(started&&!stopped){hydration.gap();model.gap();follower?.reset();clearConnector();incidentAnchor=null;navState=null;lastView=model.display(now());render(lastView)}else render(null)}
+ }catch{stationarity.clear();source.cancelRecovery();closeSensorPanel();if(started&&!stopped){hydration.gap();model.gap();follower?.reset();clearConnector();incidentAnchor=null;navState=null;lastView=model.display(now());render(lastView)}else render(null)}
 }
 function loop(){if(timer!==null)clearInterval(timer);timer=setInterval(tick,1000);tick()}
 async function stop(why='Arrêt demandé à l’arrêt.'){
@@ -420,7 +473,9 @@ $('gpx').addEventListener('change',async()=>{
  if(phase!=='setup'||trainingDraft||readingFile||routeBusy||trainingSaved||trainingSaving)return;generatedSelection=null;const f=$('gpx').files[0];readingFile=true;update();parsed=null;showWholeTrace=false;overviewZoom=null;trace=null;follower=null;navState=null;renderNav();$('gpxPreview').hidden=true;$('elevation').hidden=true;$('items').replaceChildren();try{if(!f||f.size>MAX_BYTES)throw Error('GPX');parsed=parseGPX(new Uint8Array(await f.arrayBuffer()));for(const [i,item] of parsed.items.entries()){const o=document.createElement('option');o.value=String(i);o.textContent=item.name||'Trace '+(i+1);$('items').appendChild(o)}selectTrace()}catch{$('routeinfo').textContent='GPX invalide ou non pris en charge.';routeDraw(null)}finally{readingFile=false;update();renderTrainingChoices();if(trainingDraft)$('trainingSaved').textContent='GPX importé : non associé à cette prescription.';}
 });
 $('gpsRetry').addEventListener('click',()=>{if(previewPhase()&&appScope()&&visible())preview.retry()});$('mapMode').addEventListener('click',()=>{if(previewPhase()&&trace){showWholeTrace=!showWholeTrace;overviewZoom=null;gestures.cancel();routeDraw(null)}});$('prepareMap').addEventListener('click',()=>void loadMap(true));$('items').addEventListener('change',selectTrace);$('zoomIn').addEventListener('click',()=>zoomStep(1/1.6));$('zoomOut').addEventListener('click',()=>zoomStep(1.6));$('zoomReset').addEventListener('click',resetMapZoom);$('check').addEventListener('change',update);$('go').addEventListener('click',go);$('stop').addEventListener('click',()=>{void stop()});
-document.addEventListener('visibilitychange',()=>{if(!visible()){gestures.cancel();if(routeBusy)finishLoops('Calcul interrompu : écran masqué.')}if(previewPhase()){if(!visible())stopPreview();else startPreview();}else if(!visible()&&['connecting','check','dura','riding'].includes(phase))void stop('Écran masqué : interruption de sécurité.')});
+for(const [kind,[id]] of Object.entries(sensorKinds))$(id).addEventListener('click',()=>openSensorPanel(kind));
+$('sensorConfirm').addEventListener('change',renderSensors);$('sensorConnect').addEventListener('click',()=>void connectIcon());$('sensorCancel').addEventListener('click',()=>{if(!sensorBusy){closeSensorPanel();update()}});
+document.addEventListener('visibilitychange',()=>{if(!visible()){stationarity.clear();source.cancelRecovery();if(!sensorBusy)closeSensorPanel();renderSensors();gestures.cancel();if(routeBusy)finishLoops('Calcul interrompu : écran masqué.')}if(previewPhase()){if(!visible())stopPreview();else startPreview();}else if(!visible()&&['connecting','check','dura','riding'].includes(phase))void stop('Écran masqué : interruption de sécurité.')});
 window.addEventListener('pagehide',()=>{closeRejoin();if(routeBusy)finishLoops('Calcul interrompu.');gestures.cancel();if(mapPaint!==null)cancelAnimationFrame(mapPaint);mapPaint=null;stopPreview();if(['connecting','check','dura','riding'].includes(phase)){hydration.end();audio.stop();wake.close();void source.stop()}});
 if(!appScope()){busy=false;transition('blocked');status('Adresse non autorisée. Aucune acquisition.')}else{try{trainingDraft=takeDraft();if(trainingDraft)showTrainingContext()}catch{trainingDraft=null;status('Séance non transférée. Reviens au coach.')}update();render(null);startPreview();pairing.load().finally(()=>{busy=false;update();void loadMap(false)})}
 
