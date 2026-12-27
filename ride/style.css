@@ -102,3 +102,24 @@ body[data-map-expanded=true]{overflow:hidden;overscroll-behavior:none}
 #map[data-expanded=true] .map-controls .map-scale{flex:none;min-width:0}
 #map[data-expanded=true] .map-controls #mapScale{max-width:54px;font-size:11px}
 #map[data-expanded=true] .map-controls #zoomReset{width:54px;min-height:49px;flex-direction:column;gap:2px;padding:3px 1px;font-size:9px}
+
+/* RC21: action bar over the map, with one active activity operation at a time. */
+.full-activity{padding:5px 6px;border-radius:10px 10px 0 0;background:#f9fcfaf2;pointer-events:auto}
+.activity-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
+.activity-actions button{margin:0;padding:5px 3px;min-height:44px;font-size:clamp(10px,2.9vw,13px);line-height:1.15;background:#176653;color:white;overflow-wrap:anywhere}
+.activity-actions button:disabled{background:#e2e8eb;color:#667984}
+.activity-actions #fullFinishActivity:not(:disabled),#fullConfirmFinish:not(:disabled){background:#9c382f}
+#fullActivityStatus{font-size:10px;margin:3px 1px 0;color:#435c63;line-height:1.2}
+#fullActivityStatus:empty{display:none}
+#fullStartConfirm,#fullFinishConfirm{background:#fff;border:1px solid #d5e4dc;border-radius:7px;padding:4px 6px;margin-bottom:4px;font-size:12px}
+#fullStartConfirm label,#fullFinishConfirm label{margin:0;font-size:11px;line-height:1.2}
+#fullStartConfirm input,#fullFinishConfirm input{width:20px;height:20px}
+.full-confirm-actions{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.full-confirm-actions button{min-height:42px;font-size:12px;margin:3px 0 0}
+#fullSavedHistory{display:block;color:#176653;text-align:center;padding:5px;font-weight:650;font-size:11px}
+.activity-save{background:#e8f4ee;border:1px solid #add5c1;border-radius:10px;padding:10px;margin:10px 0}
+.activity-save p{font-size:13px;margin:0 0 4px}.activity-save button:not(:disabled){background:#176653}
+#savedHistory,.activity-history-link{display:block;color:#176653;text-align:center;font-weight:650;padding:8px}
+.observed-card{border:1px solid #dce5e7;padding:12px;border-radius:10px;margin:10px 0;background:#fff}.observed-card h3{margin:0 0 5px;font-size:16px}.observed-card p{margin:5px 0;font-size:13px}.observed-card small{color:#435c63}
+.observed-actions{display:grid;grid-template-columns:1fr 1fr;gap:7px}.observed-actions button{font-size:12px;min-height:44px;margin:8px 0 0}
+@media(max-height:500px){#map[data-expanded=true] .map-bottom{right:25%}.activity-actions button{font-size:10px;min-height:40px}}
