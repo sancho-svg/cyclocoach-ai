@@ -12,6 +12,7 @@ import {createRideView,projectTrace,traceFrame} from './model.mjs';
 import {createPairing,OneShotChannel} from './one-shot.mjs';
 import {createLocalAudio} from './audio.mjs';
 import {elevationProfile,drawElevation} from './profile.mjs';
+import {buildGradeProfile,confirmedGradePosition,gradeWindow,gradeGraphic,gradeText,gradeBand,GRADE_COLORS} from './grade-profile.mjs';
 import {openRoadMap,drawRoadMap,localMapCoverage,mapMB} from './road-map.mjs';
 import {createPositionPreview} from './position-preview.mjs';
 import {bindMapPinch,zoomMapFrame,MIN_MAP_WIDTH,MAX_TRACK_WIDTH,createCyclistZoom} from './map-zoom.mjs';
@@ -28,6 +29,7 @@ const stationarity=createStationaryGate();let sensorChoice=null,sensorBusy=false
 const hydration=createHydration({play:done=>audio.play(done),stop:()=>audio.stop()});
 let phase='setup',busy=true,token=0,timer=null,trace=null,parsed=null,current=null,lastView=null,started=false,stopped=false,readingFile=false;
 let roadMap=null,mapBusy=false,follower=null,navState=null,previewTimer=null,showWholeTrace=false;
+let gradeProfile=null,gradeTrace=null,gradeLast=null,gradeKey='';
 let routeWorker=null,routeBusy=false,loopCandidates=[],generatedSelection=null;
 let rejoinWorker=null,rejoinReady='IDLE',rejoinPending=null,connector=null,connectorFollower=null,connectorNav=null,rejoinSeq=0,rejoinCooldown=0,rejoinAttempts=0,rejoinNotice=null,incidentAnchor=null,rejoinFailure='';
 let trainingDraft=null,trainingStarted=false,trainingSaved=false,trainingSaving=false,loopDeparture=null;
@@ -193,7 +195,23 @@ function takeNavAnnouncement(){
  if(incidentAnchor&&navState?.kind==='ON'&&!recovered(navState))return null;
  return follower?.takeAnnouncement()??null;
 }
+function renderGrade(){
+ const el=$('rideGrade'),g=gradeTrace===trace?gradeProfile:null,graph=$('gradeGraph');
+ el.hidden=!trace; if(!trace)return;
+ $('gradeSource').textContent=g?.source==='IGN'?'· IGN estimé':'· GPX non vérifié';
+ const p=confirmedGradePosition({phase,nav:navState,view:drawnView,now:now(),connector,incident:!!incidentAnchor});
+ if(p)gradeLast=p;
+ const w=gradeWindow(g,p,gradeLast);
+ graph.toggleAttribute('hidden',!w);
+ el.dataset.position=p&&w?'confirmed':'unconfirmed';
+ $('gradeCurrent').textContent=w&&p?gradeText(w.grade):'—';
+ $('gradeCurrent').style.color=w&&p&&w.grade!==null?GRADE_COLORS[gradeBand(w.grade)]:'';
+ $('gradeState').textContent=!w?'Altitudes insuffisantes':p?'Pente moyenne sur 100 m · estimée':phase==='riding'?'Position sur parcours non confirmée':'Aperçu du parcours · 100 m / portion';
+ $('gradeRange').textContent=w?fmt(w.start/1000,1)+'–'+fmt(Math.min(w.end,g.parts[w.part].distance)/1000,1)+' km':'';
+ const key=JSON.stringify(w);if(key!==gradeKey){gradeKey=key;graph.innerHTML=gradeGraphic(w)}
+}
 function renderNav(){
+ renderGrade();
  const banner=$('navBanner');banner.hidden=!trace;const n=navState;
  banner.dataset.kind=n?.kind??'WAIT';
  if(!trace)return;
@@ -412,6 +430,8 @@ function selectTrace(){
    $('gpxQualification').textContent='Terrain IGN, pas la hauteur réelle de la chaussée. D+ sur les portions renseignées (pas de 50 m) et pentes moyennes sur 100 m. Les lacunes sont laissées vides ; aucune valeur de pente en temps réel n’en est déduite.';
   }else{$('gpxQualification').textContent='Modèle de terrain indisponible. Recalcule avec une connexion pour préparer l’altitude locale.';}
  }
+ gradeProfile=null;gradeTrace=trace;gradeLast=null;gradeKey='';
+ if(trace&&item)try{gradeProfile=buildGradeProfile(item,trace)}catch{}
  updateLoopUI();makeFollower();routeDraw(null);
 }
 

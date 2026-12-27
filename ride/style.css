@@ -176,3 +176,16 @@ section.setup,.dashboard{background:#fff;border:1px solid #dce4ee;border-radius:
 #map[data-expanded=true] .full-metrics>div:nth-child(2) strong{color:#ffd4da}
 .activity-actions #fullStartActivity:not(:disabled){background:#086b59;border-color:#75c8ac}
 .activity-actions #fullFinishActivity:not(:disabled){background:#ac3a35;border-color:#eb9e98}
+
+/* RC24 · compact, original route terrain ribbon. No interaction while cycling. */
+#rideGrade{background:#10253b;color:#e3edf5;border:1px solid #405b6e;border-radius:10px;padding:5px 8px 4px;margin:5px 5px 0;pointer-events:none}
+#rideGrade[hidden],#gradeGraph[hidden]{display:none}
+.grade-head,.grade-foot{display:flex;align-items:center;justify-content:space-between;gap:6px;line-height:1.15}
+.grade-head>span{font-size:12px;font-weight:730}.grade-head small{font-size:10px;color:#b5c9d8;font-weight:500}
+.grade-head strong{font-size:17px;font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap}
+#gradeGraph{display:block;width:100%;height:72px;margin:1px 0;overflow:hidden}
+.grade-foot{font-size:10px;color:#c6d6e1;font-variant-numeric:tabular-nums}
+.grade-foot>span:last-child{white-space:nowrap}
+#map[data-expanded=true] #rideGrade{margin:4px 5px 0;background:#163046}
+@media(max-height:700px){#map[data-expanded=true] #gradeGraph{height:55px}#map[data-expanded=true] #rideGrade{padding:3px 6px}}
+@media(max-height:500px){#map[data-expanded=true] #gradeGraph{height:40px}#map[data-expanded=true] .grade-foot{font-size:9px}#map[data-expanded=true] .grade-head strong{font-size:14px}}
