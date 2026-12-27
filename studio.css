@@ -288,3 +288,25 @@
 .descent-table{width:100%;table-layout:fixed;font-size:12px;font-variant-numeric:tabular-nums}
 .descent-table th,.descent-table td{text-align:right;padding:8px 3px;overflow-wrap:anywhere}
 .descent-table th:first-child{text-align:left;width:42%}
+
+/* RC36 — answers first, technical evidence available on demand. */
+@media screen{
+ .coach-answers{padding:16px;background:var(--surface)}
+ .answer-switch{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin:12px 0 16px}
+ .answer-switch button{font-size:13px;font-weight:720;min-width:0;white-space:normal;padding:9px 5px;background:#eef3f8;color:#28465d;border:1px solid #d5e0e9}
+ .answer-switch button[aria-pressed="true"]{background:var(--accent);color:white;border-color:var(--accent)}
+ .answer-card{border:1px solid var(--line);border-radius:13px;padding:12px 14px;margin:10px 0;background:#f9fbfd;min-width:0;box-shadow:none}
+ .answer-card h3{margin:0 0 7px;font-size:17px}
+ .answer-descent{background:#f2f6fa}
+ .answer-card p,.answer-note{font-size:12px;color:var(--muted);margin:8px 0 0}
+ .answer-row{display:flex;flex-direction:column;gap:3px;padding:9px 0;border-top:1px solid var(--line);min-width:0;overflow-wrap:anywhere}
+ .answer-row span{font-size:12px;color:var(--muted);font-weight:620}
+ .answer-row strong{font-size:18px;line-height:1.26;color:#154e43;font-weight:780}
+ .answer-row small{color:var(--muted);font-size:12px;line-height:1.48}
+ .answer-card [hidden]{display:none!important}
+ .coach-conclusion{border-left:4px solid var(--accent)}
+ .coach-conclusion h2{margin-bottom:10px}
+ .pair-conclusion{background:#eff7f3;border-radius:10px;padding:12px;margin:12px 0}
+ .pair-conclusion h3{margin-top:0}
+ #rollingInsights>.coach-conclusion{border:0;box-shadow:none;padding:0;margin:0 0 16px}
+}

@@ -46,8 +46,8 @@ export async function prepareReports(db,profile,emit,{cacheStorage=globalThis.ca
     // Verify source identity before making derived results reusable.
     if(cache&&validId(row.id))try{if(await digest(raw.buffer)===row.id)await cache.put(cacheKey(row.id),new Response(JSON.stringify({id:row.id,signature,patch}),{headers:{'Content-Type':'application/json'}}))}catch{}
    }
-   applyPatch(row.report,patch);
-  }catch{failed++}
+   applyPatch(row.report,patch);row.analysisVerified=true;
+  }catch{row.analysisVerified=false;failed++}
   done++;if(done===rows.length||done%8===0)emit({type:'progress',done,total:rows.length,hits,parsed,failed});
   await yieldWork();
  }
