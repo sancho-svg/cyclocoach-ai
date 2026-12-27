@@ -249,3 +249,23 @@
 .pair-date-legend strong{overflow-wrap:anywhere;line-height:1.3}
 
 .pair-method{font-size:12px;color:#516c7c;margin:5px 0 10px;line-height:1.45}
+
+/* Comparable climbs: compact, collapsed until requested. */
+.climb-peer-panel .climb-peer-card,.climb-peer-panel .climb-peer-unqualified{border:1px solid var(--line,#dbe4eb);border-radius:12px;padding:12px;margin:9px 0;min-width:0}
+.climb-peer-card>summary{display:flex;justify-content:space-between;align-items:center;gap:8px;cursor:pointer;list-style:none}
+.climb-peer-card>summary::-webkit-details-marker{display:none}
+.climb-peer-card>summary:after{content:"＋";flex:none;color:#196a92;font-weight:700}
+.climb-peer-card[open]>summary:after{content:"−"}
+.climb-peer-card>summary>span{display:grid;min-width:0;gap:3px}
+.climb-peer-card>summary>b{font-size:.77rem;white-space:nowrap;color:#196a92}
+.climb-peer-card small,.climb-peer-unqualified span{display:block;color:var(--muted,#5e7387);font-size:.78rem}
+.climb-peer-body{min-width:0;margin-top:12px}
+.climb-peer-list>div{padding:9px 0;border-top:1px solid var(--line,#dbe4eb)}
+.climb-peer-list small{margin-top:4px;line-height:1.55}
+.climb-peer-body .climb-peer-table{table-layout:fixed;width:100%}
+.climb-peer-body .climb-peer-table td,.climb-peer-body .climb-peer-table th{overflow-wrap:anywhere}
+
+.climb-peer-table{width:100%;table-layout:fixed;font-size:12px;font-variant-numeric:tabular-nums;margin:10px 0 16px}
+.climb-peer-table th,.climb-peer-table td{text-align:right;padding:8px 3px;overflow-wrap:anywhere;line-height:1.2}
+.climb-peer-table th:first-child{text-align:left;width:30%}
+.climb-peer-note{font-size:11px;color:#516c7c;line-height:1.45}
