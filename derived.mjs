@@ -5,14 +5,14 @@ import {advanced} from './advanced.mjs';
 import {recoverMissingDistance} from './fit-summary.mjs';
 import {cadenceGroups} from './next.mjs';
 export const DERIVED_CACHE='cyclocoach-derived-rc8-v1';
-export const cacheSignature=(profile,targets)=>JSON.stringify([2,profile.rest,profile.max,profile.threshold,targets]);
+export const cacheSignature=(profile,targets)=>JSON.stringify([3,profile.rest,profile.max,profile.threshold,targets]);
 const validId=id=>typeof id==='string'&&/^[a-f0-9]{64}$/.test(id);
 export function createPatch(fresh){
- return {date:fresh.date,summary:{km:fresh.summary.km,distanceSource:fresh.summary.distanceSource},lab:fresh.lab,quality:fresh.quality,diagnostics:fresh.diagnostics,climbs:fresh.climbs,coverage:fresh.bands.map(b=>[b.label,b.hrCoverage])};
+ return {date:fresh.date,summary:{km:fresh.summary.km,distanceSource:fresh.summary.distanceSource},lab:fresh.lab,quality:fresh.quality,diagnostics:fresh.diagnostics,climbs:fresh.climbs,descent:fresh.descent,coverage:fresh.bands.map(b=>[b.label,b.hrCoverage])};
 }
 export function applyPatch(report,patch){
  recoverMissingDistance(report,patch);
- report.lab=patch.lab;report.quality=patch.quality;report.diagnostics=patch.diagnostics;report.climbs=patch.climbs;
+ report.lab=patch.lab;report.quality=patch.quality;report.diagnostics=patch.diagnostics;report.climbs=patch.climbs;report.descent=patch.descent;
  const c=new Map(patch.coverage);
  for(const band of report.bands)if(c.has(band.label))band.hrCoverage=c.get(band.label);
  return report;
