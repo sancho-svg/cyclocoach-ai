@@ -1,4 +1,5 @@
-// RC37. Compact, reconstructible observations. FIT originals never modified.
+import {sustainedHeart} from './hr-zones-review.mjs';
+// RC38. Compact, reconstructible observations. FIT originals never modified.
 const F=Number.isFinite,valid=(x,a,b)=>F(x)&&x>=a&&x<=b;
 export function activityContext(session,records){
  const sport=session?.[5],sub=session?.[6];
@@ -37,5 +38,5 @@ export function halfEffort(samples){
 export function motionPortrait(records,session,threshold){
  let moving=0,stopped=0,excluded=0,hrSeconds=0,hrSum=0,highSeconds=0,tempSeconds=0,tempSum=0,cadSeconds=0,pedal=0,cadSum=0,coast=0;
  for(let i=1;i<records.length;i++){const a=records[i-1],b=records[i];if(!F(a.time)||!F(b.time)||!F(a.distance)||!F(b.distance))continue;const dt=b.time-a.time,dx=b.distance-a.distance;if(dt<=0)continue;if(dt>5||dx<0||dx/dt>30){excluded+=dt;continue;}if(dx===0){stopped+=dt;continue;}moving+=dt;if(valid(b.temperature,-40,70)){tempSeconds+=dt;tempSum+=b.temperature*dt;}if(valid(b.hr,35,220)){hrSeconds+=dt;hrSum+=b.hr*dt;if(valid(threshold,35,220)&&b.hr>=threshold)highSeconds+=dt;}if(valid(b.cadence,0,200)){cadSeconds+=dt;if(b.cadence===0)coast+=dt;else{pedal+=dt;cadSum+=b.cadence*dt;}}}
- return {context:activityContext(session,records),moving,stopped,excluded,hrSeconds,hr:hrSeconds?hrSum/hrSeconds:null,highSeconds:valid(threshold,35,220)?highSeconds:null,threshold:valid(threshold,35,220)?threshold:null,tempSeconds,temperature:tempSeconds?tempSum/tempSeconds:null,cadSeconds,pedal,coast,cadence:pedal?cadSum/pedal:null};
+ return {hrEvidence:sustainedHeart(records),context:activityContext(session,records),moving,stopped,excluded,hrSeconds,hr:hrSeconds?hrSum/hrSeconds:null,highSeconds:valid(threshold,35,220)?highSeconds:null,threshold:valid(threshold,35,220)?threshold:null,tempSeconds,temperature:tempSeconds?tempSum/tempSeconds:null,cadSeconds,pedal,coast,cadence:pedal?cadSum/pedal:null};
 }

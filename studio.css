@@ -327,3 +327,6 @@
 .portrait-card p { margin:0; font-size:.83rem; line-height:1.45; color:#40565f; }
 .portrait-card small { font-size:.75rem; color:#657780; }
 @media(min-width:700px){.portrait-themes{grid-template-columns:repeat(3,minmax(0,1fr))}#portraitCards{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* RC38 — contrôle des zones, lisible sans ouvrir le détail. */
+.zone-review{margin:0 0 1rem;border-left:4px solid #337487}.zone-review[data-zone-state="review"],.zone-review[data-zone-state="change"]{border-left-color:#ac7226}.zone-review strong{font-size:1.12rem}.zone-review fieldset{margin:.75rem 0;padding:.6rem;min-width:0;border:1px solid #9aadb8;border-radius:10px}.zone-review input,.zone-review select{max-width:100%;box-sizing:border-box}.zone-review details{margin:.5rem 0}

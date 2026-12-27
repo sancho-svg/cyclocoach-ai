@@ -5,7 +5,7 @@ import {advanced} from './advanced.mjs';
 import {recoverMissingDistance} from './fit-summary.mjs';
 import {cadenceGroups} from './next.mjs';
 export const DERIVED_CACHE='cyclocoach-derived-rc8-v1';
-export const cacheSignature=(profile,targets)=>JSON.stringify([4,profile.rest,profile.max,profile.threshold,targets]);
+export const cacheSignature=(profile,targets)=>JSON.stringify([5,profile.rest,profile.max,profile.threshold,targets]);
 const validId=id=>typeof id==='string'&&/^[a-f0-9]{64}$/.test(id);
 export function createPatch(fresh){
  return {date:fresh.date,summary:{km:fresh.summary.km,distanceSource:fresh.summary.distanceSource},lab:fresh.lab,quality:fresh.quality,diagnostics:fresh.diagnostics,climbs:fresh.climbs,descent:fresh.descent,motion:fresh.motion,endurance:fresh.endurance,coverage:fresh.bands.map(b=>[b.label,b.hrCoverage])};
@@ -17,7 +17,7 @@ export function applyPatch(report,patch){
  for(const band of report.bands)if(c.has(band.label))band.hrCoverage=c.get(band.label);
  return report;
 }
-const isPatch=p=>p&&typeof p.date==='string'&&p.summary&&Array.isArray(p.lab)&&p.quality&&p.diagnostics&&Array.isArray(p.climbs)&&p.motion&&Object.hasOwn(p,"endurance")&&Array.isArray(p.coverage)&&p.coverage.every(x=>Array.isArray(x)&&x.length===2);
+const isPatch=p=>p&&typeof p.date==='string'&&p.summary&&Array.isArray(p.lab)&&p.quality&&p.diagnostics&&Array.isArray(p.climbs)&&p.motion&&p.motion.hrEvidence&&Object.hasOwn(p,"endurance")&&Array.isArray(p.coverage)&&p.coverage.every(x=>Array.isArray(x)&&x.length===2);
 function reportRows(db){return new Promise((ok,no)=>{
  const tx=db.transaction('rides','readonly'),rows=[],req=tx.objectStore('rides').openCursor();
  req.onsuccess=()=>{const cursor=req.result;if(cursor){const {id,report}=cursor.value;rows.push({id,report});cursor.continue()}};
