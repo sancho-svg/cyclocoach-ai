@@ -97,3 +97,46 @@ export function gradeGraphic(w){
  }
  return out;
 }
+
+// A descriptive *known uphill block*, not a claim about a summit or live gradient.
+// Only adjacent qualified 100 m average grade bins (rounded grade >= 3%),
+// spanning at least 200 m. Never skip an altitude gap or a different GPX part.
+const uphill=b=>!!b&&finite(b.g)&&b.g>=3&&Array.isArray(b.z)&&b.z.length===3&&b.z.every(finite);
+const knownBin=b=>!!b&&finite(b.g)&&Array.isArray(b.z)&&b.z.length===3&&b.z.every(finite);
+const adjacent=(a,b)=>a&&b&&Math.abs(a.e-b.s)<.01;
+function gainFrom(b,at){
+ const mid=b.mid??(b.s+b.e)/2,[a,m,z]=b.z;
+ const segments=[[b.s,mid,a,m],[mid,b.e,m,z]];
+ let gain=0;
+ for(const [s,e,z0,z1] of segments){
+  if(e<=at||e<=s)continue;
+  const fraction=(e-Math.max(s,at))/(e-s);
+  gain+=Math.max(0,z1-z0)*fraction;
+ }
+ return gain;
+}
+export function uphillAhead(profile,position){
+ if(!profile?.known||!position||!Number.isInteger(position.part)||!finite(position.s))return null;
+ const part=profile.parts[position.part],at=position.s;
+ if(!part||at<0||at>=part.distance)return null;
+ const bins=part.bins;
+ let i=bins.findIndex(b=>b.s<=at&&at<b.e);
+ if(i<0||!knownBin(bins[i]))return null;
+ const here=i;
+ while(i<bins.length&&bins[i].s<=at+2000){
+  if(!knownBin(bins[i])||i>here&&!adjacent(bins[i-1],bins[i]))return null;
+  if(!uphill(bins[i])){i++;continue}
+  let l=i,r=i;
+  // Include earlier qualified spans when the cyclist is already in the block.
+  while(l>0&&uphill(bins[l-1])&&adjacent(bins[l-1],bins[l]))l--;
+  while(r+1<bins.length&&uphill(bins[r+1])&&adjacent(bins[r],bins[r+1]))r++;
+  const start=bins[l].s,end=bins[r].e;
+  if(end-start>=199.99){
+   const active=start<=at&&at<end,from=active?at:start;
+   const gainM=bins.slice(l,r+1).reduce((sum,b)=>sum+gainFrom(b,from),0);
+   return {active,start,end,aheadM:Math.max(0,start-at),remainingM:end-from,gainM};
+  }
+  i=r+1;
+ }
+ return null;
+}

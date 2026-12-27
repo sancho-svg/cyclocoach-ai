@@ -13,7 +13,7 @@ import {createRideView,projectTrace,traceFrame} from './model.mjs';
 import {createPairing,OneShotChannel} from './one-shot.mjs';
 import {createLocalAudio} from './audio.mjs';
 import {elevationProfile,drawElevation} from './profile.mjs';
-import {buildGradeProfile,confirmedGradePosition,gradeWindow,gradeGraphic,gradeText,gradeBand,GRADE_COLORS} from './grade-profile.mjs';
+import {buildGradeProfile,confirmedGradePosition,gradeWindow,gradeGraphic,gradeText,gradeBand,GRADE_COLORS,uphillAhead} from './grade-profile.mjs';
 import {openRoadMap,drawRoadMap,localMapCoverage,mapMB} from './road-map.mjs';
 import {createPositionPreview} from './position-preview.mjs';
 import {bindMapPinch,zoomMapFrame,MIN_MAP_WIDTH,MAX_TRACK_WIDTH,createCyclistZoom} from './map-zoom.mjs';
@@ -198,10 +198,18 @@ function takeNavAnnouncement(){
 }
 function renderGrade(){
  const el=$('rideGrade'),g=gradeTrace===trace?gradeProfile:null,graph=$('gradeGraph');
- el.hidden=!trace; if(!trace)return;
+ el.hidden=!trace; if(!trace){$('gradeClimb').hidden=true;return;}
  $('gradeSource').textContent=g?.source==='IGN'?'· IGN estimé':'· GPX non vérifié';
  const p=confirmedGradePosition({phase,nav:navState,view:drawnView,now:now(),connector,incident:!!incidentAnchor});
  if(p)gradeLast=p;
+ const climb=uphillAhead(g,p),climbEl=$('gradeClimb');
+ climbEl.hidden=!climb;
+ climbEl.dataset.state=climb?(climb.active?'active':'ahead'):'none';
+ if(climb){
+  const approx=m=>m<10&&m>0?fmt(Math.max(1,Math.round(m)))+' m':m>=1000?fmt(m/1000,1)+' km':fmt(Math.round(m/10)*10)+' m';
+  $('gradeClimbMain').textContent=climb.active?'Montée en cours':'Montée à ≈ '+approx(climb.aheadM);
+  $('gradeClimbDetails').textContent=(climb.active?'Reste ≈ ':'≈ ')+approx(climb.remainingM)+' · D+ ≈ '+fmt(climb.gainM)+' m';
+ }else{$('gradeClimbMain').textContent='';$('gradeClimbDetails').textContent=''}
  const w=gradeWindow(g,p,gradeLast);
  graph.toggleAttribute('hidden',!w);
  el.dataset.position=p&&w?'confirmed':'unconfirmed';
