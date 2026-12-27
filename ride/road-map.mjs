@@ -34,8 +34,8 @@ export function localMapCoverage(data,center,radius=0){
  return 'REGION';
 }
 const styles={
- 8:['#a0a9ad',2.4],7:['#7aafd0',2.2],6:['#b5b8a8',1.6],5:['#64a787',2.3],
- 4:['#e4dfe0',2.2],3:['#fff',4.5],2:['#fdf4d7',6],1:['#f5d69a',7.4],0:['#e5bba0',8],
+ 8:['#9aa5ae',2.4],7:['#72a9d1',2.2],6:['#c2c3ab',1.6],5:['#67a68b',2.3],
+ 4:['#d9dde1',2.2],3:['#fff',4.5],2:['#fff6de',6],1:['#f9d99a',7.4],0:['#efc1a8',8],
 };
 export function drawRoadMap(ctx,data,frame,{width,height}){
  if(!data||!frame||localMapCoverage(data,frame.center,frame.radius)==='OUTSIDE')return false;
@@ -51,7 +51,7 @@ export function drawRoadMap(ctx,data,frame,{width,height}){
    if(Math.max(a[0],b[0])<x-radius||Math.min(a[0],b[0])>x+radius||Math.max(a[1],b[1])<y-radius||Math.min(a[1],b[1])>y+radius)continue;
    ctx.moveTo(...project(a));ctx.lineTo(...project(b));}}
   ctx.lineCap='round';ctx.lineJoin='round';ctx.setLineDash(type===6?[4,6]:type===8?[8,4]:[]);
-  if([0,1,2,3].includes(type)){ctx.lineWidth=line+(scale<.06?.8:2);ctx.strokeStyle='#b9b8ad';ctx.stroke();}
+  if([0,1,2,3].includes(type)){ctx.lineWidth=line+(scale<.06?.8:2);ctx.strokeStyle='#b5bdbe';ctx.stroke();}
   ctx.lineWidth=line;ctx.strokeStyle=color;ctx.stroke();
  }
  ctx.setLineDash([]);ctx.textAlign='center';ctx.textBaseline='middle';
@@ -60,7 +60,7 @@ export function drawRoadMap(ctx,data,frame,{width,height}){
   const [sx,sy]=project([px,py]);if(sx<10||sx>width-10||sy<12||sy>height-12)continue;
   const size=scale<.035?(kind==='city'||kind==='town'?19:13):kind==='city'||kind==='town'?22:17;ctx.font='600 '+size+'px system-ui';const w=ctx.measureText(name).width;
   if(occupied.some(([a,b,c,d])=>sx+w/2>a&&sx-w/2<c&&sy+size>b&&sy-size<d))continue;
-  occupied.push([sx-w/2-4,sy-size,sx+w/2+4,sy+size]);ctx.lineWidth=4;ctx.strokeStyle='#f8faf5';ctx.strokeText(name,sx,sy);ctx.fillStyle='#455a56';ctx.fillText(name,sx,sy);
+  occupied.push([sx-w/2-4,sy-size,sx+w/2+4,sy+size]);ctx.lineWidth=4;ctx.strokeStyle='#f8faf5';ctx.strokeText(name,sx,sy);ctx.fillStyle='#324e57';ctx.fillText(name,sx,sy);
  }
  return cellList.length>0;
 }

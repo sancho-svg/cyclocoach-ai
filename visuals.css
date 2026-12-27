@@ -54,3 +54,26 @@
 .training-route-card{margin:13px 0;padding:14px;background:#e8f4ef;border:1px solid #bcdfd1;border-radius:13px;color:#234c45}.training-route-card h3{margin:0 0 7px;font-size:16px}.training-route-card p{margin:0 0 10px;font-size:13px}.training-route-card .primary-action{margin:0;min-height:44px}
 
 .saved-route-shortcut{border:1px solid #bfddd0;border-radius:12px;background:#e9f5ee;padding:10px;margin:8px 0}.saved-route-shortcut p{font-size:.84rem;margin:5px 0}.saved-route-shortcut button{margin:4px 0;background:#176653;color:white}
+
+/* RC21: high-contrast sports dashboard, shared visual hierarchy; no remote assets. */
+@media screen{
+ :root{--page:#edf1f5;--ink:#172e42;--muted:#526a7c;--accent:#08765e;--accent-light:#e4f4ef;--line:#dce5eb;--shadow:0 3px 14px #18394a0a}
+ .app-header{background:linear-gradient(115deg,#11273b 0%,#17384c 72%,#13514d 100%);border-bottom:3px solid #269b83;padding-top:16px;padding-bottom:10px}
+ .brand-row h1{font-weight:770;letter-spacing:-.8px}.brand-row img{border:1px solid #ffffff36;box-shadow:none}.system-panel{border:1px solid #ffffff16;border-radius:9px}
+ nav{background:#fff;box-shadow:0 2px 6px #142c430d}nav button{font-weight:650}nav button.active{background:#e2f2ed;border-color:#cce7dc;color:#075c48;box-shadow:inset 0 -3px #08765e}
+ main{padding-top:16px}section{border-radius:16px}h2{font-weight:770;letter-spacing:-.5px}h3{font-weight:730}
+ .home-overview{padding:16px;border:1px solid #d5e0e7}.home-heading{margin-bottom:14px}.home-heading h2{font-size:clamp(20px,5.6vw,27px);line-height:1.16}.home-heading p{font-size:12px}
+ .distance-hero{background:linear-gradient(135deg,#102c43 0%,#15404e 65%,#0d5d55 100%);border:1px solid #1e5361;border-radius:15px;padding:18px 16px 14px}
+ .distance-hero>span{font-size:13px;font-weight:650;letter-spacing:.01em}.distance-hero>strong{font-variant-numeric:tabular-nums;font-size:clamp(36px,11vw,62px);letter-spacing:-1.9px;white-space:normal;overflow-wrap:anywhere;line-height:1.08;margin:9px 0 12px}.distance-hero>strong small{color:#93e5c9}
+ .hero-metrics{border-top:0;padding:0;gap:8px}.hero-metrics>div,.hero-metrics>div+div{padding:10px 11px;background:#ffffff13;border:1px solid #ffffff24;border-radius:10px}.hero-metrics b{font-size:clamp(17px,5.2vw,24px);font-variant-numeric:tabular-nums;letter-spacing:-.5px}.hero-metrics span{color:#d5e7ee}
+ .home-actions{gap:9px;margin:14px 0}.home-actions a,.home-actions button{min-height:54px;padding:13px 15px;border-radius:11px;font-weight:730}
+ .home-actions .ride-launch{background:#08765e;color:#fff;box-shadow:0 3px 8px #08765e24}.home-actions .coach-launch{background:#eef6f4;border:1px solid #cfe4dc;color:#075b48}
+ .last-ride{border-left:4px solid #278c83;background:#f6f9fb;padding:12px}.last-ride strong{font-variant-numeric:tabular-nums;font-size:25px}.home-link{min-height:44px;display:grid;place-items:center}
+ .rolling-card{background:#fff;border:1px solid #dce5ec;border-top:3px solid #508b9c;padding:12px 10px}.rolling-card:nth-child(1){border-top-color:#08765e}.rolling-card:nth-child(2){border-top-color:#2874a1}.rolling-card:nth-child(3){border-top-color:#7484a6}.rolling-card:nth-child(4){border-top-color:#667b8c}.rolling-card>strong{font-variant-numeric:tabular-nums;font-size:clamp(19px,5.8vw,28px)}
+ .volume-chart{--chart:#08765e}.volume-chart.metric-gain{--chart:#276b9a}.volume-chart.metric-seconds{--chart:#8662a3}.volume-track{background:repeating-linear-gradient(to top,#dfe7ed 0,#dfe7ed 1px,transparent 1px,transparent 25%)}.volume-fill{border-radius:6px 6px 0 0}.volume-total strong{font-variant-numeric:tabular-nums}
+ .metric,.record-card,.chart-panel,.analysis-chart,.week-session,.labmetrics>div{border-color:#dce5eb;border-radius:12px}.metric strong,.record-card strong{font-variant-numeric:tabular-nums}
+ .progress-banner,.analysis-heading,.lab-hero,.coach-hero,.profile-hero,.week-summary{background:linear-gradient(135deg,#112d43,#174958)}.load-track>div{border-radius:8px}
+}
+@media screen and (max-width:390px){.home-overview{padding:12px}.distance-hero{padding:16px 13px 13px}.hero-metrics>div,.hero-metrics>div+div{padding:9px 8px}.home-actions a,.home-actions button{padding:12px;font-size:14px}.home-heading{gap:8px}}
+@media screen and (min-width:700px){.home-overview{padding:20px}.distance-hero{padding:21px}.hero-metrics{gap:12px}}
+@media(prefers-reduced-motion:reduce){.volume-fill{transition:none}}

@@ -102,3 +102,49 @@ body[data-map-expanded=true]{overflow:hidden;overscroll-behavior:none}
 #map[data-expanded=true] .map-controls .map-scale{flex:none;min-width:0}
 #map[data-expanded=true] .map-controls #mapScale{max-width:54px;font-size:11px}
 #map[data-expanded=true] .map-controls #zoomReset{width:54px;min-height:49px;flex-direction:column;gap:2px;padding:3px 1px;font-size:9px}
+
+/* RC21: clear, glove-friendly navigation UX. No activity recording in CycloCoach. */
+header{background:linear-gradient(115deg,#11273b,#164450);border-bottom:3px solid #269b83}
+section.setup,.dashboard{border-radius:16px}
+#map[data-expanded=true]{background:#edf1e9}
+#map[data-expanded=true] .sensor-strip .sensor-icon{border-radius:12px;min-height:48px;box-shadow:0 2px 8px #142c4338;background:#e6ebef;color:#536474;border:1px solid #c5d0da;opacity:1}
+#map[data-expanded=true] .sensor-strip #sensorCadence[data-linked=true]{background:#dcf5e8;color:#075d47;border-color:#84bfaa}
+#map[data-expanded=true] .sensor-strip #sensorHeart[data-linked=true]{background:#ffe5e9;color:#a0283b;border-color:#e4a6b0}
+#map[data-expanded=true] .sensor-strip .sensor-icon:not(:disabled){box-shadow:0 2px 8px #142c4338,inset 0 0 0 1px currentColor}
+#map[data-expanded=true] .map-fullscreen{background:#173449;color:#fff;border-radius:12px}
+#map[data-expanded=true] #navBanner{border-radius:13px;border:1px solid #cad9db;box-shadow:0 2px 8px #142c4334;padding:9px 11px}
+#map[data-expanded=true] #navMain{font-weight:780;letter-spacing:-.3px}
+#map[data-expanded=true] .map-controls{top:36%;background:#fbfdff;border:1px solid #c6d5dc;border-radius:13px;box-shadow:0 2px 10px #142c432b;padding:4px}
+#map[data-expanded=true] .map-controls button{border-radius:9px;min-height:44px}
+#map[data-expanded=true] .map-bottom{background:#142c43;color:#fff;border:1px solid #294658;border-radius:15px;box-shadow:0 3px 15px #10263e45;overflow:hidden}
+#map[data-expanded=true] .full-metrics{gap:4px;padding:7px 6px 4px}
+#map[data-expanded=true] .full-metrics>div{background:#203b50;border:1px solid #3a5265;border-radius:9px;padding:6px 2px}
+#map[data-expanded=true] .full-metrics>div:first-child{background:#134a49;border-color:#36786c}
+#map[data-expanded=true] .full-metrics small{color:#d0dce5;font-size:clamp(8px,2.4vw,11px);font-weight:600}
+#map[data-expanded=true] .full-metrics strong{color:#fff;font-size:clamp(21px,7vw,34px);line-height:1.15;font-weight:780}
+#map[data-expanded=true] .full-metrics>div:first-child strong{color:#a6f0d7}
+#map[data-expanded=true] .full-metrics>div:nth-child(2) strong{color:#ffd4da}
+#map[data-expanded=true] .full-summary,#map[data-expanded=true] .full-cadence-rep{color:#d1dce4;padding:3px 8px;font-size:10px}
+#map[data-expanded=true] .full-training{background:#164b48;color:#e0faef}
+#map[data-expanded=true] #mapStatus,#map[data-expanded=true] #mapCredit{color:#c3d2dd;text-align:left}
+#map[data-expanded=true] #mapStatus{padding:2px 8px}
+#map[data-expanded=true] #mapCredit{padding:0 8px 4px}
+.full-activity{padding:5px 6px 4px;border-top:1px solid #3a5265;pointer-events:auto}
+.activity-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.activity-actions button{margin:0;padding:7px 5px;min-height:46px;font-size:clamp(12px,3.3vw,15px);line-height:1.15;background:#08765e;color:white;border:1px solid #77c8af;border-radius:10px;overflow-wrap:anywhere}
+.activity-actions button:disabled{background:#293e50;color:#c3ced7;border:1px solid #42586a;opacity:1}
+.activity-actions #fullFinishActivity:not(:disabled),#fullConfirmFinish:not(:disabled){background:#ac3a35;color:#fff;border-color:#eb9e98}
+#fullActivityStatus{font-size:11px;margin:4px 2px 0;color:#d0dce5;line-height:1.3}
+#fullActivityStatus:empty{display:none}
+#fullStartConfirm,#fullFinishConfirm{background:#213b50;border:1px solid #50697a;border-radius:9px;padding:5px 7px;margin-bottom:5px}
+#fullStartConfirm label,#fullFinishConfirm label{margin:0;color:#fff;font-size:12px;line-height:1.3}
+#fullStartConfirm input,#fullFinishConfirm input{width:20px;height:20px;accent-color:#08765e}
+.full-confirm-actions{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.full-confirm-actions button{min-height:44px;font-size:12px;margin:4px 0 0}
+#fullCancelFinish{background:#465b6e;color:#fff}
+#fullImportFit,.ride-import{display:block;color:#fff;background:#08765e;text-align:center;padding:11px 8px;font-weight:700;font-size:13px;border-radius:9px;margin-top:5px;text-decoration:none}
+.ride-import{margin:10px 0}
+#map[data-expanded=true] .sensor-feedback{top:calc(max(8px,env(safe-area-inset-top)) + 56px);bottom:auto;z-index:6}
+@media(max-width:350px){.activity-actions button{font-size:11px}.full-metrics small{font-size:8px}}
+@media(max-height:700px) and (min-height:501px){#map[data-expanded=true] .map-controls{top:25%;gap:2px}#map[data-expanded=true] .map-controls button{min-height:40px}}
+@media(max-height:500px){#map[data-expanded=true] .map-controls{top:22%;right:8px}#map[data-expanded=true] .map-bottom{right:25%}.activity-actions button{font-size:11px;min-height:40px}.full-metrics strong{font-size:21px}}
