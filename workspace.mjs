@@ -3,14 +3,32 @@ export const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;'
 const fmt=(x,n=1)=>Number.isFinite(x)?x.toLocaleString('fr-FR',{maximumFractionDigits:n}):'—';
 export const measure=(x,unit,n=1)=>Number.isFinite(x)?`${fmt(x,n)} ${unit}`:'—';
 const day=r=>Number.isFinite(Date.parse(r?.date))?new Date(r.date).toLocaleDateString('fr-FR'):'Date inconnue';
-export function rideChoices(reports,month='all'){
- return reports.map((r,index)=>({index,date:r.date,label:`${day(r)} · ${measure(r.summary?.km,'km')}`})).filter(x=>month==='all'||x.date?.slice(0,7)===month);
+const clock=r=>Number.isFinite(Date.parse(r?.date))?new Date(r.date).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'}):'';
+export const RIDE_FILTERS=Object.freeze({
+ distance:Object.freeze({all:'Toutes les distances',lt50:'Moins de 50 km',from50:'50 à moins de 100 km',from100:'100 km et plus'}),
+ gain:Object.freeze({all:'Tous les dénivelés',lt500:'Moins de 500 m',from500:'500 à moins de 1 000 m',from1000:'1 000 m et plus'}),
+ sort:Object.freeze({recent:'Date · plus récente',old:'Date · plus ancienne',distance:'Distance · décroissante',gain:'D+ · décroissant',duration:'Durée · décroissante',speed:'Vitesse · décroissante'})
+});
+export const DEFAULT_RIDE_FILTERS=Object.freeze({distance:'all',gain:'all',sort:'recent'});
+const present=v=>Number.isFinite(v)&&v>=0;
+const bounded=(v,key,limits)=>key==='all'||present(v)&&(key===limits[0]?v<limits[3]:key===limits[1]?v>=limits[3]&&v<limits[4]:key===limits[2]&&v>=limits[4]);
+export function normalizeRideFilters(filters={}){
+ return Object.fromEntries(Object.keys(DEFAULT_RIDE_FILTERS).map(k=>[k,Object.hasOwn(RIDE_FILTERS[k],filters?.[k])?filters[k]:DEFAULT_RIDE_FILTERS[k]]));
+}
+export function rideChoices(reports,month='all',filters={}){
+ const f=normalizeRideFilters(filters);
+ const rows=reports.map((r,index)=>({index,date:r.date,label:`${day(r)}${clock(r)?' '+clock(r):''} · ${measure(r.summary?.km,'km')} · D+ ${measure(r.summary?.gain,'m',0)}`,summary:r.summary??{}})).filter(x=>(month==='all'||x.date?.slice(0,7)===month)&&bounded(x.summary.km,f.distance,['lt50','from50','from100',50,100])&&bounded(x.summary.gain,f.gain,['lt500','from500','from1000',500,1000]));
+ const field={distance:'km',gain:'gain',duration:'seconds',speed:'speed'}[f.sort];
+ const order=(x,y)=>{const a=Date.parse(x.date),b=Date.parse(y.date),va=Number.isFinite(a),vb=Number.isFinite(b);return va!==vb?(va?-1:1):va&&a!==b?(f.sort==='old'?a-b:b-a):x.index-y.index};
+ rows.sort((a,b)=>{if(!field)return order(a,b);const x=a.summary[field],y=b.summary[field],vx=present(x),vy=present(y);return vx!==vy?(vx?-1:1):vx&&x!==y?y-x:order(a,b)});
+ return rows.map(({summary,...row})=>row);
 }
 export function activityMonths(reports){return [...new Set(reports.map(r=>r.date?.slice(0,7)).filter(x=>/^\d{4}-\d{2}$/.test(x)))].sort().reverse()}
-export function activityPicker(reports,index=0,month='all'){
- const choices=rideChoices(reports,month),i=choices.findIndex(x=>x.index===index),chosen=reports[index];
- const months=activityMonths(reports);const monthName=m=>new Date(m+'-15T12:00:00').toLocaleDateString('fr-FR',{month:'long',year:'numeric'});
- return `<div class="activity-picker"><div class="activity-header"><span>Sortie sélectionnée</span><button type="button" class="quiet-button" data-ride-latest ${index===0&&month==='all'?'disabled':''}>Dernière sortie</button></div><strong class="selected-date">${esc(day(chosen))}</strong><label class="picker-month">Filtrer par mois<select id="rideMonth"><option value="all">Toutes les sorties</option>${months.map(m=>`<option value="${m}"${m===month?' selected':''}>${esc(monthName(m))}</option>`).join('')}</select></label><div class="activity-select"><button class="quiet-button" type="button" data-step-ride="-1" aria-label="Sortie plus récente" ${i<=0?'disabled':''}>‹</button><select id="ride" aria-label="Choisir une sortie">${choices.map(r=>`<option value="${r.index}"${r.index===index?' selected':''}>${esc(r.label)}</option>`).join('')}</select><button class="quiet-button" type="button" data-step-ride="1" aria-label="Sortie plus ancienne" ${i<0||i===choices.length-1?'disabled':''}>›</button></div><small>${choices.length} sortie(s) dans cette sélection · ${i<0?'—':i+1} / ${choices.length}</small></div>`;
+export function activityPicker(reports,index=0,month='all',filters={}){
+ const f=normalizeRideFilters(filters),choices=rideChoices(reports,month,f),i=choices.findIndex(x=>x.index===index),chosen=reports[index];
+ const months=activityMonths(reports),monthName=m=>new Date(m+'-15T12:00:00').toLocaleDateString('fr-FR',{month:'long',year:'numeric'}),active=f.distance!=='all'||f.gain!=='all'||f.sort!=='recent',any=active||month!=='all';
+ const select=(k,label,id)=>`<label>${label}<select id="${id}">${Object.entries(RIDE_FILTERS[k]).map(([v,t])=>`<option value="${v}"${f[k]===v?' selected':''}>${esc(t)}</option>`).join('')}</select></label>`;
+ return `<div class="activity-picker"><div class="activity-header"><span>Sortie sélectionnée</span><button type="button" class="quiet-button" data-ride-latest ${index===0&&!any?'disabled':''}>Dernière sortie</button></div><strong class="selected-date">${esc(day(chosen))}</strong>${clock(chosen)?`<small class="selected-clock">${esc(clock(chosen))}</small>`:''}<label class="picker-month">Filtrer par mois<select id="rideMonth"><option value="all">Toutes les sorties</option>${months.map(m=>`<option value="${m}"${m===month?' selected':''}>${esc(monthName(m))}</option>`).join('')}</select></label><details class="ride-filters" ${active?'open':''}><summary>Distance, dénivelé et tri</summary><div class="ride-filter-fields">${select('distance','Distance','rideDistance')}${select('gain','Dénivelé','rideGain')}${select('sort','Tri','rideSort')}</div><small>Les valeurs manquantes sont exclues uniquement du filtre correspondant.</small></details><div class="activity-select"><button class="quiet-button" type="button" data-step-ride="-1" aria-label="Sortie précédente dans la sélection" ${i<=0?'disabled':''}>‹</button><select id="ride" aria-label="Choisir une sortie" ${choices.length?'':'disabled'}>${i<0?'<option value="" selected disabled>Choisir une sortie</option>':''}${choices.map(r=>`<option value="${r.index}"${r.index===index?' selected':''}>${esc(r.label)}</option>`).join('')}</select><button class="quiet-button" type="button" data-step-ride="1" aria-label="Sortie suivante dans la sélection" ${i<0||i===choices.length-1?'disabled':''}>›</button></div><div class="ride-filter-status"><small>${choices.length} sortie(s) sur ${reports.length} · ${i<0?'—':i+1} / ${choices.length}</small>${any?'<button type="button" class="quiet-button" data-reset-ride-filters>Réinitialiser</button>':''}</div>${i<0?'<p class="ride-filter-empty">'+(choices.length?'La sortie affichée ne correspond pas à ces filtres. Choisis une sortie de la liste.':'Aucune sortie correspondante. Le résumé affiché reste celui de la dernière sortie sélectionnée.')+'</p>':''}</div>`;
 }
 export function workspacePanels(scope,items,active){
  const selected=items.some(x=>x.id===active)?active:items[0].id;
