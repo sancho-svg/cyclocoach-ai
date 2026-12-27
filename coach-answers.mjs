@@ -19,7 +19,7 @@ function valid(c,i){
 }
 const empty=()=>({seconds:0,meters:0,gain:0,hrSum:0});
 function add(z,c){for(const k of Object.keys(empty()))z[k]+=c[k];return z}
-function buildGroups(reports,i,mode){
+function buildGroups(reports,i,mode,relaxed=false){
  const bins=new Map();
  // For cardiac comparisons, use the cell's mean speed (not an invented sample).
  // A log band of 5% is merely a search bucket; the final pair must be within 3%.
@@ -27,7 +27,7 @@ function buildGroups(reports,i,mode){
   for(const c of r.lab?.[i]??[]){
    if(!valid(c,i)||c.rpm===0)continue; // no coasting or unidentified cadence
    const speed=3.6*c.meters/c.seconds;
-   const key=c.grade+':'+(mode==='heart'?Math.floor(Math.log(speed)/Math.log(1.05)):c.hr);
+   const key=c.grade+':'+(mode==='heart'?Math.floor(Math.log(speed)/Math.log(relaxed?1.10:1.05)):Math.floor(c.hr/(relaxed?10:5))*(relaxed?10:5));
    if(!bins.has(key))bins.set(key,new Map());
    const group=bins.get(key);
    if(!group.has(c.rpm))group.set(c.rpm,new Map());
@@ -36,9 +36,9 @@ function buildGroups(reports,i,mode){
   }
  });
  return [...bins.entries()].map(([key,group])=>({key,grade:Number(key.split(':')[0]),cells:[...group.entries()].map(([rpm,ride])=>{
-  const rows=[...ride.values()].filter(z=>z.seconds>=L.minRideSeconds),z=rows.reduce(add,empty());
+  const rows=[...ride.values()].filter(z=>z.seconds>=(relaxed?10:L.minRideSeconds)),z=rows.reduce(add,empty());
   return {rpm,count:rows.length,...z,speed:z.meters*3.6/z.seconds,vam:i?z.gain*3600/z.seconds:null,hr:z.hrSum/z.seconds};
- }).filter(z=>z.count>=L.minRides&&z.seconds>=L.minSeconds)})).filter(g=>g.cells.length>=2);
+ }).filter(z=>z.count>=(relaxed?2:L.minRides)&&z.seconds>=(relaxed?60:L.minSeconds))})).filter(g=>g.cells.length>=2);
 }
 const closePerf=(a,b,k)=>a[k]>0&&b[k]>0&&Math.min(a[k],b[k])/Math.max(a[k],b[k])>=1-L.performanceTolerance-1e-9;
 function performanceVote(g,k){
@@ -75,8 +75,37 @@ export function cadenceAnswers(input){
   return {label,speed:consensus(performance,g=>performanceVote(g,'speed')),vam:i?consensus(performance,g=>performanceVote(g,'vam')):{status:'na'},heart:consensus(heart,g=>heartVote(g,i))};
  });
 }
-export function descentAnswer(input){
- const stats=independentHistory(input).map(descentStats).filter(x=>x&&!x.short);
+// Strict result first. For an empty strict comparison, explore wider cardiac
+// strata and shorter exposures, never replacing contradictory strict votes.
+// Even if no winner is supported, show the measured cadence and use count.
+export function adaptiveCadenceAnswers(input){
+ const reports=independentHistory(input.filter(r=>r&&F(Date.parse(r.date))));
+ const strict=cadenceAnswers(reports);
+ return strict.map((g,i)=>{
+  const cells=new Map();let seconds=0,count=0;
+  for(const r of reports){
+   let used=false;
+   for(const c of r.lab?.[i]??[]){if(!valid(c,i)||c.rpm===0)continue;cells.set(c.rpm,(cells.get(c.rpm)??0)+c.seconds);seconds+=c.seconds;used=true;}
+   if(used)count++;
+  }
+  const top=[...cells.entries()].sort((a,b)=>b[1]-a[1]||a[0]-b[0])[0];
+  const bands=reports.map(r=>r.bands?.[i]).filter(b=>b&&b.seconds>=10&&F(b.cadence)&&b.cadenceCoverage>=50).sort((a,b)=>a.cadence-b.cadence);
+  const mid=bands.length?bands.length%2?bands[bands.length>>1].cadence:(bands[(bands.length>>1)-1].cadence+bands[bands.length>>1].cadence)/2:null;
+  const observed={rpm:top?.[0],seconds,count,typical:mid,bandCount:bands.length,bandSeconds:bands.reduce((s,b)=>s+b.seconds*b.cadenceCoverage/100,0)};
+  const performance=()=>buildGroups(reports,i,'speed',true),heart=()=>buildGroups(reports,i,'heart',true);
+  const relax=(x,groups,vote)=>{
+   if(x.status==='na'||x.status==='trend'||x.status==='tentative')return {...x,observed};
+   if(x.status==='insufficient'){
+    const v=consensus(groups(),vote);
+    if(v.status==='trend'||v.status==='tentative')return {...v,status:'exploratory',observed};
+   }
+   return {...x,observed};
+  };
+  return {...g,speed:relax(g.speed,performance,x=>performanceVote(x,'speed')),vam:relax(g.vam,performance,x=>performanceVote(x,'vam')),heart:relax(g.heart,heart,x=>heartVote(x,i))};
+ });
+}
+export function descentAnswer(input,includeShort=false){
+ const stats=independentHistory(input).map(descentStats).filter(x=>x&&(includeShort?x.seconds>0:!x.short));
  const total=(a,k)=>a.reduce((s,x)=>s+x[k],0);
  const cad=stats.filter(x=>F(x.cadence)&&F(x.cadCoverage)&&x.pedalSeconds>0),hr=stats.filter(x=>F(x.hr)&&F(x.hrCoverage)),coast=stats.filter(x=>F(x.coast)&&F(x.cadCoverage));
  const hrSeconds=hr.reduce((s,x)=>s+x.seconds*x.hrCoverage,0),knownCad=coast.reduce((s,x)=>s+x.seconds*x.cadCoverage,0);
@@ -86,19 +115,23 @@ const row=(label,headline,sub='')=>'<div class="answer-row"><span>'+esc(label)+'
 const interval=(v,unit,n=0)=>!v?'—':fmt(v[0],n)+(Math.round(v[0]*10**n)!==Math.round(v[1]*10**n)?' à '+fmt(v[1],n):'')+' '+unit;
 function answerRow(label,x,kind){
  if(x.status==='na')return row(label,'Non applicable','La VAM ascendante n’est pas un indicateur sur ce terrain.');
- if(x.status==='insufficient')return row(label,'Pas encore déterminée','Il manque des observations comparables.');
- if(x.status==='variable')return row(label,'Aucune cadence ne se démarque',x.total+' comparaison(s) : résultats trop proches ou discordants.');
+ if(x.status==='insufficient'||x.status==='variable'){
+  const o=x.observed;
+  if(o&&F(o.rpm))return row(label,x.status==='variable'?'Résultats variables · '+rpmText(o.rpm):rpmText(o.rpm)+' · plage la plus roulée','Ce n’est pas une cadence optimale : '+o.count+' sorties, '+fmt(o.seconds/60,0)+' min avec cadence et FC appariées. '+(x.status==='variable'?x.total+' comparaisons trop proches ou discordantes.':'Aucun avantage comparatif net établi.'));
+  if(o&&F(o.typical))return row(label,measure(o.typical,'tr/min',0)+' · cadence habituelle','Médiane de '+o.bandCount+' sorties avec cadence mesurée, '+fmt(o.bandSeconds/60,0)+' min couvertes. Aucun classement de performance sans FC appariée.');
+  return row(label,'Capteur ou terrain non mesuré','Aucune cadence exploitable pour cette classe dans les FIT examinés.');
+ }
  const signedSpan=v=>pct(v[0])+(Math.round(v[0]*10)!==Math.round(v[1]*10)?' à '+pct(v[1]):'');
- const info=(kind==='heart'?'FC inférieure de '+interval(x.delta,'bpm',1)+' ; vitesse '+signedSpan(x.speedDelta)+(x.vamDelta?' · VAM '+signedSpan(x.vamDelta):'')+' (écarts face à la cadence comparée, tolérance 3 %). Valeurs : '+interval(x.speed,'km/h',1)+(x.vam?' · '+interval(x.vam,'m/h'):''):kind==='vam'?interval(x.vam,'m/h')+' · '+interval(x.hr,'bpm'):interval(x.speed,'km/h',1)+' · '+interval(x.hr,'bpm'))+'. '+(x.status==='tentative'?'Indice à confirmer':'Tendance observée')+' : '+x.votes+'/'+x.total+' comparaison(s), ≥ '+x.minRides+' sorties par cadence et comparaison.';
+ const info=(kind==='heart'?'FC inférieure de '+interval(x.delta,'bpm',1)+' ; vitesse '+signedSpan(x.speedDelta)+(x.vamDelta?' · VAM '+signedSpan(x.vamDelta):'')+' (écarts face à la cadence comparée, tolérance 3 %). Valeurs : '+interval(x.speed,'km/h',1)+(x.vam?' · '+interval(x.vam,'m/h'):''):kind==='vam'?interval(x.vam,'m/h')+' · '+interval(x.hr,'bpm'):interval(x.speed,'km/h',1)+' · '+interval(x.hr,'bpm'))+'. '+(x.status==='exploratory'?'Comparaison exploratoire (critères élargis)':x.status==='tentative'?'Indice à confirmer':'Tendance observée')+' : '+x.votes+'/'+x.total+' comparaison(s), ≥ '+x.minRides+' sorties par cadence et comparaison.';
  return row(label,rpmText(x.rpm),info);
 }
 export function answersHTML(reports,results=cadenceAnswers(reports),excluded=0,focus='vam'){
- const d=descentAnswer(reports);
+ const qualified=descentAnswer(reports),d=qualified.count?qualified:descentAnswer(reports,true),shortNote=!qualified.count&&d.count?" Descentes courtes cumulées : observation indicative.":"";
  const kinds=[['vam','VAM'],['speed','Vitesse'],['heart','Préserver ma FC']];
  const selected=kinds.some(([k])=>k===focus)?focus:'vam';
  const filter='<div class="answer-switch" role="group" aria-label="Ma question">'+kinds.map(([k,label])=>'<button type="button" data-answer-focus="'+k+'" aria-pressed="'+(k===selected)+'">'+label+'</button>').join('')+'</div>';
  const detail=(k,html)=>'<div data-answer-kind="'+k+'"'+(k===selected?'':' hidden')+'>'+html+'</div>';
- return '<section class="coach-answers"><h2>Mes réponses personnalisées</h2><p>'+reports.length+' FIT vérifiés disponibles'+(excluded?' · '+excluded+' non recalculé(s), exclus':'')+'. Voici ce que tes mesures permettent de conclure, par pente.</p>'+filter+'<div class="answer-card answer-descent"><h3>Descente</h3>'+detail('vam',row('VAM ascendante','Non applicable'))+detail('speed',row('Vitesse observée',measure(d.speed,'km/h',1),d.count+' sortie(s) avec descente qualifiée.'))+detail('heart',row('FC observée',measure(d.hr,'bpm',0),d.hrCount+' sortie(s) avec FC suffisamment couverte.'))+row('Cadence en pédalant',F(d.cadence)?measure(d.cadence,'tr/min',0):'Non déterminée',F(d.cadence)?d.cadCount+' sortie(s) avec cadence suffisamment couverte.':'Couverture insuffisante.')+row('Roue libre',measure(d.coast,'%',0),d.coastCount+' sortie(s) avec cadence suffisamment couverte.')+'<p>En descente, pas de cadence optimale ni de recherche de vitesse : relief, roue libre et sécurité priment.</p></div>'+results.map(g=>'<article class="answer-card"><h3>'+esc(g.label==='0 %'?'Plat · 0 %':g.label)+'</h3>'+detail('vam',answerRow('Meilleure VAM à FC proche',g.vam,'vam')+(g.vam.status==='na'?answerRow('Au plat, regarder la vitesse',g.speed,'speed'):''))+detail('speed',answerRow('Meilleure vitesse à FC proche',g.speed,'speed'))+detail('heart',answerRow('Compromis : économiser la FC',g.heart,'heart'))+'</article>').join('')+'<details><summary>Sur quelles preuves le coach s’appuie-t-il ?</summary><p>Cadences par plages de 5 tr/min, pente FIT lissée sur 50 m et arrondie. Au moins 3 sorties distinctes et 3 min cumulées par cadence et comparaison, avec au moins 30 s par sortie. VAM et vitesse : même pente arrondie et tranche FC de 5 bpm ; avantage ≥ 1 %. Compromis FC : même pente, performances moyennes des cellules proches (écart maximum de 3 % en vitesse ET en VAM en montée), baisse de FC ≥ 2 bpm. Les plages affichées sont les valeurs des comparaisons favorables, pas des moyennes globales. Au moins deux comparaisons concordantes et deux tiers des votes pour une tendance ; une seule est à confirmer. Ce sont des associations observées sur portions pédalées, pas des preuves de causalité ou des cibles prescrites. Vent, altitude, fatigue, délai de réponse cardiaque et contexte intérieur/extérieur non neutralisés. Aucune modification de la grille.</p></details></section>';
+ return '<section class="coach-answers"><h2>Mes réponses personnalisées</h2><p>'+reports.length+' FIT vérifiés disponibles'+(excluded?' · '+excluded+' non recalculé(s), exclus':'')+'. Voici ce que tes mesures permettent de conclure, par pente.</p>'+filter+'<div class="answer-card answer-descent"><h3>Descente</h3>'+detail('vam',row('VAM ascendante','Non applicable'))+detail('speed',row('Vitesse observée',measure(d.speed,'km/h',1),d.count+' sortie(s) avec descente qualifiée.'+shortNote))+detail('heart',row('FC observée',measure(d.hr,'bpm',0),d.hrCount+' sortie(s) avec FC suffisamment couverte.'+shortNote))+row('Cadence en pédalant',F(d.cadence)?measure(d.cadence,'tr/min',0):'Non déterminée',F(d.cadence)?d.cadCount+' sortie(s) avec cadence suffisamment couverte.'+shortNote:'Cadence non mesurée sur les portions qualifiées.')+row('Roue libre',measure(d.coast,'%',0),d.coastCount+' sortie(s) avec cadence suffisamment couverte.')+'<p>En descente, pas de cadence optimale ni de recherche de vitesse : relief, roue libre et sécurité priment.</p></div>'+results.map(g=>'<article class="answer-card"><h3>'+esc(g.label==='0 %'?'Plat · 0 %':g.label)+'</h3>'+detail('vam',answerRow('Meilleure VAM à FC proche',g.vam,'vam')+(g.vam.status==='na'?answerRow('Au plat, regarder la vitesse',g.speed,'speed'):''))+detail('speed',answerRow('Meilleure vitesse à FC proche',g.speed,'speed'))+detail('heart',answerRow('Compromis : économiser la FC',g.heart,'heart'))+'</article>').join('')+'<details><summary>Sur quelles preuves le coach s’appuie-t-il ?</summary><p>Cadences par plages de 5 tr/min, pente FIT lissée sur 50 m et arrondie. Au moins 3 sorties distinctes et 3 min cumulées par cadence et comparaison, avec au moins 30 s par sortie. VAM et vitesse : même pente arrondie et tranche FC de 5 bpm ; avantage ≥ 1 %. Compromis FC : même pente, performances moyennes des cellules proches (écart maximum de 3 % en vitesse ET en VAM en montée), baisse de FC ≥ 2 bpm. Les plages affichées sont les valeurs des comparaisons favorables, pas des moyennes globales. Au moins deux comparaisons concordantes et deux tiers des votes pour une tendance ; une seule est à confirmer. Si aucune comparaison stricte, essai exploratoire sur 2 sorties par cadence, 60 s cumulées et 10 s par sortie, tranches FC de 10 bpm ou groupes de vitesse de 10 % (protection finale de 3 % en vitesse ET VAM conservée). Si les résultats restent discordants, cadence la plus roulée ou médiane observée, sans prétendre qu’il s’agit d’un optimum. Ce sont des associations observées sur portions pédalées, pas des preuves de causalité ou des cibles prescrites. Vent, altitude, fatigue, délai de réponse cardiaque et contexte intérieur/extérieur non neutralisés. Aucune modification de la grille.</p></details></section>';
 }
 export function rideAnswerHTML(r,history){
  const s=r.summary??{},e=evaluate(r,history),p=e.comparisons.filter(x=>F(x.change)),good=p.filter(x=>x.change>=5).sort((a,b)=>b.change-a.change),bad=p.filter(x=>x.change<=-5).sort((a,b)=>a.change-b.change);
