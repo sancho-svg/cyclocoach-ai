@@ -1,3 +1,4 @@
+import {renderHeartReference} from './heart-reference.mjs';
 import {renderCadenceReference} from './cadence-reference.mjs';
 import {sessionTimeline,sessionChartHTML,renderSegmentProgress} from '../session-timeline.mjs';
 import {comparisonModel,renderRoutePreview} from './route-preview.mjs';
@@ -367,8 +368,10 @@ function renderTraining(v){
  const linked=!!(trainingDraft&&trainingSaved&&generatedSelection);
  $('rideTraining').hidden=!linked||!['check','dura','riding','done','stopping'].includes(phase);$('fullTraining').hidden=$('rideTraining').hidden;
  $('targetState').textContent=linked?'Cible de cadence : non activée (pente non qualifiée)':'Cible de séance : non prescrite';
- if(!linked)return;
- const s=trainingDraft.session,p=trainingProgress(trainingDraft.blocks,started?(v?.rollingMs??0):0);if(!p)return;
+ const p=linked?trainingProgress(trainingDraft.blocks,started?(v?.rollingMs??0):0):null;
+ for(const id of ['heartReference','fullHeartReference'])renderHeartReference($(id),v?.heart,p,phase==='riding'&&started&&!stopped);
+ if(!linked||!p)return;
+ const s=trainingDraft.session;
  $('rideTrainingTitle').textContent=s.type+' · '+s.minutes+' min prévues';
  $('rideTrainingPhase').textContent=p.state==='ACTIVE'?'Phase '+(p.index+1)+' · '+p.name:p.name;
  $('rideTrainingHR').textContent=p.hr?formatRange(p.hr)+' bpm':'—';

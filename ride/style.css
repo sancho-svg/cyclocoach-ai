@@ -249,3 +249,20 @@ section.setup,.dashboard{background:#fff;border:1px solid #dce4ee;border-radius:
 #map[data-expanded=true] .cadence-reference{padding:3px 8px 4px;gap:2px;color:#d1dce4}
 #map[data-expanded=true] .cadence-reference-title{text-align:center}
 @media(max-height:700px){#map[data-expanded=true] .cadence-reference-title{font-size:9px}#map[data-expanded=true] .cadence-reference{gap:1px;padding:2px 6px}}
+
+/* RC30 · compare the current observed HR to the previously prescribed phase, without alerts. */
+.heart-reference{display:grid;grid-template-columns:58px minmax(0,1fr) 85px;align-items:center;gap:7px;min-width:0;width:100%;padding:5px 0;color:#315b59;font-size:11px;font-weight:650;line-height:1.2;font-variant-numeric:tabular-nums}
+.heart-reference[hidden]{display:none}
+.heart-reference-value{white-space:nowrap}
+.heart-reference-state{text-align:right;white-space:nowrap}
+.heart-rail{position:relative;background:#b8d0cf;height:8px;border-radius:4px}
+.heart-band{position:absolute;height:100%;background:#437e72;min-width:2px;border-radius:2px}
+.heart-marker{position:absolute;top:-3px;height:14px;width:3px;transform:translateX(-50%);border-radius:1px;background:#19394a;box-shadow:0 0 0 1px #fff;z-index:1}
+.heart-edge{position:absolute;top:50%;width:0;height:0;border-top:5px solid transparent;border-bottom:5px solid transparent;transform:translateY(-50%)}
+.heart-edge[data-side=left]{left:0;border-right:6px solid #19394a}.heart-edge[data-side=right]{right:0;border-left:6px solid #19394a}
+.full-training .heart-reference{flex:1 0 100%;font-size:10px;padding:1px 0;grid-template-columns:46px minmax(0,1fr) 76px;gap:5px;color:#e0faef}
+#map[data-expanded=true] .heart-rail{background:#527d72}
+#map[data-expanded=true] .heart-band{background:#a9dfca}
+#map[data-expanded=true] .heart-marker{background:#fff;box-shadow:0 0 0 1px #10253b}
+#map[data-expanded=true] .heart-edge[data-side=left]{border-right-color:#fff}#map[data-expanded=true] .heart-edge[data-side=right]{border-left-color:#fff}
+@media(max-height:700px){#map[data-expanded=true] .heart-reference{padding:0;font-size:9px;gap:3px}}
