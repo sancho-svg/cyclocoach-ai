@@ -148,3 +148,31 @@ section.setup,.dashboard{border-radius:16px}
 @media(max-width:350px){.activity-actions button{font-size:11px}.full-metrics small{font-size:8px}}
 @media(max-height:700px) and (min-height:501px){#map[data-expanded=true] .map-controls{top:25%;gap:2px}#map[data-expanded=true] .map-controls button{min-height:40px}}
 @media(max-height:500px){#map[data-expanded=true] .map-controls{top:22%;right:8px}#map[data-expanded=true] .map-bottom{right:25%}.activity-actions button{font-size:11px;min-height:40px}.full-metrics strong{font-size:21px}}
+
+/* RC23: coordinated ride studio skin, unchanged canvas/buttons positioning and acquisition. */
+body{background:#f0f3f8;color:#172b41}
+main{padding-left:11px;padding-right:11px}
+header{background:linear-gradient(112deg,#0c2034,#15384d);border:1px solid #2e5062;border-radius:15px}
+header h1{letter-spacing:-.55px;font-weight:780}
+section.setup,.dashboard{background:#fff;border:1px solid #dce4ee;border-radius:16px;box-shadow:0 2px 9px #10253b08}
+.setup h2,.dashboard h2{font-weight:770;letter-spacing:-.65px;color:#172b41}
+.setup-progress>div{color:#52677b}.setup-progress strong{color:#086b59}.setup-progress progress{accent-color:#086b59;border-radius:8px}
+.map-prep,.training-confirm{background:#f0f6f4;border:1px solid #d3e6df;border-left:4px solid #0a846e;border-radius:12px}
+.loop-prep,.training-context{background:#f4f7fb;color:#213e55;border:1px solid #dce5ee;border-radius:13px}
+.loop-prep h3,.training-context h3{color:#173b51}
+.training-context #trainingTitle{color:#18384e}
+.training-option{border-radius:13px;border-color:#d6e1eb;background:#fff;box-shadow:0 2px 8px #10253b08}
+.training-option.selected{background:#eaf6ef;border-color:#9dd2ba}
+.gpx-preview{background:#fff;border-color:#dce5ee;border-radius:14px}
+.gpx-stats>div{background:#f4f7fb;border-color:#dce5ee;border-radius:10px}
+#map:not([data-expanded=true]){border-radius:15px;box-shadow:0 3px 13px #10253b14}
+.sensor-strip .sensor-icon{border-radius:11px}
+#map[data-expanded=true] .map-bottom{background:#10253b;border-color:#365367}
+#map[data-expanded=true] #navBanner[data-kind="ON"]{background:#e1f1ff;border-color:#bad8ee;color:#174e77}
+#map[data-expanded=true] #navBanner[data-kind="WAIT"],#map[data-expanded=true] #navBanner[data-kind="UNCERTAIN"]{background:#f7f9fb;border-color:#cedbe4;color:#344f63}
+#map[data-expanded=true] .full-metrics>div{background:#1d384d;border-color:#405b6e}
+#map[data-expanded=true] .full-metrics>div:first-child{background:#13514d;border-color:#429482}
+#map[data-expanded=true] .full-metrics>div:first-child strong{color:#adf2d5}
+#map[data-expanded=true] .full-metrics>div:nth-child(2) strong{color:#ffd4da}
+.activity-actions #fullStartActivity:not(:disabled){background:#086b59;border-color:#75c8ac}
+.activity-actions #fullFinishActivity:not(:disabled){background:#ac3a35;border-color:#eb9e98}
