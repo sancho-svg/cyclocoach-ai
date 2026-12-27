@@ -56,13 +56,16 @@ export function projectTrace(item){
  for(const seg of parts)for(const [x,y] of seg){minX=Math.min(minX,x);maxX=Math.max(maxX,x);minY=Math.min(minY,y);maxY=Math.max(maxY,y)}
  return {parts,bounds:[minX,minY,maxX,maxY],stats,type:item.type,...flags};
 }
-export function traceFrame(trace,{width,height,position=null,course=null,viewWidth=600,overviewBounds=null,overviewCenter=null,overviewViewWidth=null}={}){
+export function traceFrame(trace,{width,height,position=null,course=null,viewWidth=600,overviewBounds=null,overviewCenter=null,overviewViewWidth=null,anchorYMax=null}={}){
  if((!trace&&!position&&!overviewBounds)||trace&&!Array.isArray(trace.parts)||!finite(width)||!finite(height)||width<20||height<20||width>4096||height>4096||!finite(viewWidth)||viewWidth<MIN_MAP_WIDTH||viewWidth>MAX_TRACK_WIDTH)return null;
  let project,anchor=null,arrow=null,orientation='NORD',center,radius=Infinity,scale,fitWidth=null;
  if(Array.isArray(position)&&position.length===2&&position.every(finite)){
   center=position;const baseWidth=VIEW_WIDTHS.includes(viewWidth)?viewWidth:600,viewport=createViewport({width,height,viewWidth:baseWidth,course,center});anchor=viewport.anchor;arrow=viewport.relativeArrow;orientation=viewport.orientation;
-  const factor=baseWidth/viewWidth;scale=viewport.scale*factor;radius=viewport.radius/factor;
-  project=p=>{const q=viewport.project(p);return [anchor[0]+(q[0]-anchor[0])*factor,anchor[1]+(q[1]-anchor[1])*factor]};
+  const factor=baseWidth/viewWidth;scale=viewport.scale*factor;
+  const original=anchor;
+  if(finite(anchorYMax))anchor=[original[0],Math.max(0,Math.min(original[1],anchorYMax))];
+  radius=Math.max(...[[0,0],[width,0],[0,height],[width,height]].map(([x,y])=>Math.hypot(x-anchor[0],y-anchor[1])))/scale;
+  project=p=>{const q=viewport.project(p);return [anchor[0]+(q[0]-original[0])*factor,anchor[1]+(q[1]-original[1])*factor]};
  }else{
   const bounds=trace?.bounds??overviewBounds;if(!Array.isArray(bounds)||bounds.length!==4||!bounds.every(finite)||bounds[2]<bounds[0]||bounds[3]<bounds[1])return null;const [a,b,c,d]=bounds;center=[(a+c)/2,(b+d)/2];scale=Math.min((width-20)/Math.max(1,c-a),(height-20)/Math.max(1,d-b));fitWidth=width/scale;
   if(finite(overviewViewWidth)&&overviewViewWidth>=MIN_MAP_WIDTH&&overviewViewWidth<=Math.max(MAX_TRACK_WIDTH,fitWidth)){

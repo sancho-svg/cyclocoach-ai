@@ -249,9 +249,12 @@ function routeDraw(v=null){
   if(canvas.width!==size.width||canvas.height!==size.height){gestures.cancel();canvas.width=size.width;canvas.height=size.height;}
  }
  if(!show){mapFrame=null;delete canvas.dataset.camera;updateFullscreen();$('mapControls').hidden=true;$('mapCredit').hidden=true;$('mapStatus').textContent='Le fond de carte local s’affichera après sa préparation.';return}
- const frame=traceFrame(sourceTrace,{width:canvas.width,height:canvas.height,position,course:isPreview?null:v?.course??null,viewWidth:cyclistZoom.width(),overviewBounds:roadMap?.bbox??null,overviewCenter:overviewZoom?.center??null,overviewViewWidth:overviewZoom?.width??null});
+ // Keep the cyclist above the live panel, without changing scale or orientation.
+ const cr=canvas.getBoundingClientRect(),br=$('mapBottom').getBoundingClientRect();
+ const anchorYMax=expansion.active()&&position&&cr.height>0?(br.top-cr.top)*canvas.height/cr.height-43:null;
+ const frame=traceFrame(sourceTrace,{width:canvas.width,height:canvas.height,position,course:isPreview?null:v?.course??null,viewWidth:cyclistZoom.width(),overviewBounds:roadMap?.bbox??null,overviewCenter:overviewZoom?.center??null,overviewViewWidth:overviewZoom?.width??null,anchorYMax});
  const ctx=canvas.getContext('2d');if(!ctx||!frame){mapFrame=null;delete canvas.dataset.camera;updateFullscreen();$('mapControls').hidden=true;$('mapStatus').textContent='Affichage cartographique indisponible.';return}
- mapFrame=frame;updateFullscreen();canvas.dataset.viewWidth=String(frame.viewWidth);canvas.dataset.camera=frame.anchor?cyclistZoom.mode():'OVERVIEW';updateMapControls();
+ mapFrame=frame;updateFullscreen();canvas.dataset.anchorY=frame.anchor?String(frame.anchor[1]):'';canvas.dataset.viewWidth=String(frame.viewWidth);canvas.dataset.camera=frame.anchor?cyclistZoom.mode():'OVERVIEW';updateMapControls();
  ctx.clearRect(0,0,canvas.width,canvas.height);ctx.fillStyle='#edf1e9';ctx.fillRect(0,0,canvas.width,canvas.height);
  const mapped=drawRoadMap(ctx,roadMap,frame,{width:canvas.width,height:canvas.height});
  ctx.strokeStyle='#fff';ctx.lineWidth=10;ctx.lineCap='round';ctx.beginPath();for(const [a,b] of frame.lines){ctx.moveTo(...a);ctx.lineTo(...b)}ctx.stroke();
@@ -346,7 +349,7 @@ $('fullConfirmFinish').addEventListener('click',()=>{if(canFinishActivity()&&$('
 function toggleFullscreen(){if(expansion.active()){expansion.close();return}if(canExpand())expansion.open();}
 $('mapFullscreen').addEventListener('click',toggleFullscreen);
 window.addEventListener('resize',()=>{if(expansion.active()){gestures.cancel();repaintMap()}});
-if(typeof ResizeObserver==='function'){const observer=new ResizeObserver(()=>{if(expansion.active())repaintMap()});observer.observe($('map'));}
+if(typeof ResizeObserver==='function'){const observer=new ResizeObserver(()=>{if(expansion.active())repaintMap()});observer.observe($('map'));observer.observe($('mapBottom'));}
 
 function renderTraining(v){
  const linked=!!(trainingDraft&&trainingSaved&&generatedSelection);
@@ -371,7 +374,7 @@ function render(v){
  $('cadenceState').textContent='Wahoo : '+(c.cadence?.linked?(Number.isFinite(v?.cadence)?'mesure valide':'connecté · attente de pédalage'):c.cadence?.state??'—');
  $('distance').textContent=fmt(v?.distanceM==null?null:v.distanceM/1000,2);$('avg').textContent=fmt(v?.averageKmh,1);
  $('elapsed').textContent=duration(v?.elapsedMs);$('moving').textContent=started?duration(v?.rollingMs):'—';
- routeDraw(v);renderNav();renderTraining(v);renderSensors();renderFullMetrics(v);updateActivityControls();
+ renderNav();renderTraining(v);renderSensors();renderFullMetrics(v);updateActivityControls();routeDraw(v);
 }
 function tick(){
  if(!visible()||!['check','dura','riding'].includes(phase))return;
