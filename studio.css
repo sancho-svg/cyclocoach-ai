@@ -269,3 +269,10 @@
 .climb-peer-table th,.climb-peer-table td{text-align:right;padding:8px 3px;overflow-wrap:anywhere;line-height:1.2}
 .climb-peer-table th:first-child{text-align:left;width:30%}
 .climb-peer-note{font-size:11px;color:#516c7c;line-height:1.45}
+.climb-alt-reference{margin:12px 0;padding:10px;border:1px solid #d5e5ea;border-radius:10px;background:#f2f8f9;min-width:0}
+.climb-alt-reference>summary{display:flex;align-items:center;justify-content:space-between;gap:7px;cursor:pointer;font-weight:650;font-size:.86rem}
+.climb-alt-reference>summary>b{font-size:.77rem;white-space:nowrap;color:#196a92}
+.climb-alt-reference p,.climb-alt-unavailable{font-size:.79rem;line-height:1.45;color:#516c7c;margin:8px 0}
+.climb-alt-table{width:100%;table-layout:fixed;font-size:12px;font-variant-numeric:tabular-nums;margin:10px 0 16px}
+.climb-alt-table th,.climb-alt-table td{text-align:right;padding:8px 3px;overflow-wrap:anywhere;line-height:1.2}
+.climb-alt-table th:first-child{text-align:left;width:30%}

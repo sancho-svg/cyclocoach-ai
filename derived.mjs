@@ -5,7 +5,7 @@ import {advanced} from './advanced.mjs';
 import {recoverMissingDistance} from './fit-summary.mjs';
 import {cadenceGroups} from './next.mjs';
 export const DERIVED_CACHE='cyclocoach-derived-rc8-v1';
-export const cacheSignature=(profile,targets)=>JSON.stringify([1,profile.rest,profile.max,profile.threshold,targets]);
+export const cacheSignature=(profile,targets)=>JSON.stringify([2,profile.rest,profile.max,profile.threshold,targets]);
 const validId=id=>typeof id==='string'&&/^[a-f0-9]{64}$/.test(id);
 export function createPatch(fresh){
  return {date:fresh.date,summary:{km:fresh.summary.km,distanceSource:fresh.summary.distanceSource},lab:fresh.lab,quality:fresh.quality,diagnostics:fresh.diagnostics,climbs:fresh.climbs,coverage:fresh.bands.map(b=>[b.label,b.hrCoverage])};
