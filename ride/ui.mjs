@@ -1,3 +1,4 @@
+import {comparisonModel,renderRoutePreview} from './route-preview.mjs';
 import {createMapExpansion,mapCanvasSize} from './map-fullscreen.mjs';
 import {qualifiedRequest,responseFresh} from './rejoin-engine.mjs';
 import {trainingProgress,departureGate} from './training-progress.mjs';
@@ -475,10 +476,12 @@ function departureStillNear(){const p=preview.snapshot().position;return !!(loop
 function renderTrainingChoices(){
  const el=$('trainingChoices');el.replaceChildren();el.hidden=!trainingDraft||!loopCandidates.length;
  if(!trainingDraft)return;
+ const model=comparisonModel(loopCandidates);
  for(const [i,r] of loopCandidates.entries()){
   const card=document.createElement('article');card.className='training-option';card.dataset.selected=String(generatedSelection?.generated===r);
   const title=document.createElement('strong');title.textContent='Boucle '+(i+1)+' · '+fmt(r.distanceM/1000,1)+' km';card.append(title);
   const relief=document.createElement('p');relief.className='terrain-option-alt';relief.textContent=altitudeLine(r);card.append(relief);
+  card.append(renderRoutePreview(model.cards[i],model));
   const fit=document.createElement('small');fit.className='terrain-fit';fit.dataset.fit=gainFit(r.terrain,trainingDraft?.session.gain);fit.textContent=fitLabel(r);card.append(fit);
   if(r.terrain?.knownM>0){const st=document.createElement('small');st.textContent='Pentes moyennes sur 100 m : '+(r.terrain.steepM?fmt(r.terrain.steepM/1000,1)+' km estimés à 7 % et +':'aucune portion renseignée à 7 % et +');card.append(st);}
   const familiarity=document.createElement('small');familiarity.className='history-fit';familiarity.textContent=r.familiarity?fmt(r.familiarity.nearFraction*100)+' % du parcours proche des traces FIT exploitables':'Familiarité non estimable à partir des traces disponibles';card.append(familiarity);
@@ -538,7 +541,7 @@ function requestLoops(){
    else if(m?.kind==='result'){
     if(m.status==='OK'){
      loopCandidates=m.routes;for(const [i,r] of loopCandidates.entries()){const o=document.createElement('option');o.value=String(i);o.textContent='Boucle '+(i+1)+' · '+loopDescription(r);$('loopChoices').appendChild(o)}
-     $('loopOptions').hidden=!!trainingDraft;finishLoops(loopCandidates.length+' proposition(s). '+(m.terrainAvailable?'Compare distance et dénivelé estimé.':'Altitude non disponible : comparaison par distance uniquement.')+' Choisis une boucle pour voir son tracé.');const evidence=loopCandidates[0]?.familiarity;$('historyStatus').hidden=!trainingDraft;$('historyStatus').textContent=evidence?'Diversité estimée avec '+evidence.usableRides+' sortie(s) FIT contributrice(s) sur '+evidence.totalRides+' sorties enregistrées'+(evidence.examinedRides<evidence.totalRides?' (les '+evidence.examinedRides+' plus récentes examinées)':'')+'. Proximité géographique approximative ; une portion non reconnue n’est pas nécessairement nouvelle.':'Traces historiques insuffisantes pour estimer la diversité ; classement par distance et relief disponible.';renderTrainingChoices();
+     $('loopOptions').hidden=!!trainingDraft;finishLoops(loopCandidates.length+' proposition(s). '+(m.terrainAvailable?(trainingDraft?'Compare les tracés et profils à échelle commune, puis la distance et le dénivelé estimé.':'Compare distance et dénivelé estimé.'):'Altitude non disponible : comparaison par distance uniquement.')+' Choisis une boucle pour voir son tracé.');const evidence=loopCandidates[0]?.familiarity;$('historyStatus').hidden=!trainingDraft;$('historyStatus').textContent=evidence?'Diversité estimée avec '+evidence.usableRides+' sortie(s) FIT contributrice(s) sur '+evidence.totalRides+' sorties enregistrées'+(evidence.examinedRides<evidence.totalRides?' (les '+evidence.examinedRides+' plus récentes examinées)':'')+'. Proximité géographique approximative ; une portion non reconnue n’est pas nécessairement nouvelle.':'Traces historiques insuffisantes pour estimer la diversité ; classement par distance et relief disponible.';renderTrainingChoices();
     }else finishLoops(m.status==='NO_ROAD'?'Aucune route admissible à proximité du GPS.':m.status==='OUTSIDE'?'Position hors de la zone pilote.':(trainingDraft?'Aucune boucle trouvée dans la plage prescrite. Modifie la séance uniquement depuis le coach.':'Aucune boucle admissible trouvée à cette distance. Essaie une autre distance.'));
    }else if(m?.kind==='error')finishLoops('Réseau indisponible ou non vérifié. Réessaie avec une connexion.');
   };
