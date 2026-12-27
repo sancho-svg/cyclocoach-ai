@@ -1,3 +1,4 @@
+import {renderCadenceReference} from './cadence-reference.mjs';
 import {sessionTimeline,sessionChartHTML,renderSegmentProgress} from '../session-timeline.mjs';
 import {comparisonModel,renderRoutePreview} from './route-preview.mjs';
 import {createMapExpansion,mapCanvasSize} from './map-fullscreen.mjs';
@@ -308,6 +309,7 @@ function updateFullscreen(){
  $('mapFullscreenText').textContent=open?'Quitter':'Plein écran';
 }
 function renderFullMetrics(v){
+ renderCadenceReference($('fullCadenceReference'),v?.cadence);
  $('fullCadence').textContent=fmt(v?.cadence);$('fullHeart').textContent=fmt(v?.heart);$('fullSpeed').textContent=fmt(v?.speedKmh,1);
  $('fullDistance').textContent=fmt(v?.distanceM==null?null:v.distanceM/1000,2)+' km';
  $('fullElapsed').textContent=duration(v?.elapsedMs);
@@ -381,6 +383,7 @@ function renderTraining(v){
 }
 function render(v){
  drawnView=v;
+ renderCadenceReference($('cadenceReference'),v?.cadence);
  $('cadence').textContent=fmt(v?.cadence);$('heart').textContent=fmt(v?.heart);$('speed').textContent=fmt(v?.speedKmh,1);
  $('gpsState').textContent=v?.gpsObserved?'GPS : mesure récente · précision '+fmt(v.gpsAccuracyM)+' m':'GPS : —';
  const c=source.status().channels;

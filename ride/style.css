@@ -231,3 +231,21 @@ section.setup,.dashboard{background:#fff;border:1px solid #dce4ee;border-radius:
 #map[data-expanded=true] .full-training .session-segment>i{background:#b4e6d5}
 #map[data-expanded=true] .full-training .training-next{color:#cde9e2;font-size:10px;flex:1 0 100%}
 @media(max-height:700px){#map[data-expanded=true] .full-training .training-next{display:none}}
+
+/* RC29 : measured cadence on a fixed, neutral reference scale; neither band is active. */
+.cadence-reference{display:grid;min-width:0;gap:3px;padding:3px 8px 5px;color:#d1e4e6;font-variant-numeric:tabular-nums;font-size:10px;line-height:1.15;text-align:left}
+.dashboard .cad .cadence-reference{grid-column:1/-1;grid-row:5;padding:6px 0 0;border-top:1px solid #57817f}
+.cadence-reference-title{font-weight:650;font-size:10px}
+.cadence-reference-legend{display:flex;justify-content:center;align-items:center;gap:12px}
+.cadence-reference .cadence-reference-legend span,.cadence-reference .cadence-reference-scale>span{display:inline-flex;align-items:center;gap:4px;padding:0;color:inherit;font-size:10px;font-weight:600;white-space:nowrap}
+.cadence-key{width:7px;height:7px;border-radius:2px;display:inline-block}
+.climb-key,.climb-band{background:#e8bc78}.flat-key,.flat-band{background:#91d8c6}
+.cadence-reference-scale{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:6px}
+.cadence-rail{position:relative;background:#405c6a;height:9px;border-radius:4px}
+.cadence-band{position:absolute;height:100%;border-radius:1px}
+.climb-band{left:46.6666667%;width:6.6666667%}.flat-band{left:60%;width:10%}
+.cadence-marker{position:absolute;top:-3px;height:15px;width:3px;background:#fff;box-shadow:0 0 0 1px #182f3d;transform:translateX(-50%);border-radius:2px;z-index:1}
+.cadence-outside{position:absolute;left:0;right:0;top:-1px;text-align:center;background:#405c6a;color:white;font-size:9px;font-weight:650}
+#map[data-expanded=true] .cadence-reference{padding:3px 8px 4px;gap:2px;color:#d1dce4}
+#map[data-expanded=true] .cadence-reference-title{text-align:center}
+@media(max-height:700px){#map[data-expanded=true] .cadence-reference-title{font-size:9px}#map[data-expanded=true] .cadence-reference{gap:1px;padding:2px 6px}}
