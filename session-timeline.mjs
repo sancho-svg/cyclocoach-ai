@@ -1,15 +1,16 @@
+import {phaseSeconds,phaseDuration,MAX_PHASES} from './structured-workout.mjs';
 // Display exactly the existing prescription, without changing duration, targets or coaching.
 export const PHASE_COLORS=['#32718b','#176c59','#52677b','#875c9c','#ad7937','#347da0','#967064','#687e47'];
 const finite=Number.isFinite;
 export function sessionTimeline(blocks){
- if(!Array.isArray(blocks)||blocks.length<1||blocks.length>8||blocks.some(b=>!Number.isInteger(b?.minutes)||b.minutes<0||b.minutes>600||typeof b.name!=='string'||!Array.isArray(b.hr)||b.hr.length!==2||!b.hr.every(finite)||b.hr[0]<0||b.hr[1]>220||b.hr[1]<b.hr[0]))return null;
- const phases=[];let total=0;
+ if(!Array.isArray(blocks)||blocks.length<1||blocks.length>MAX_PHASES||blocks.some(b=>phaseSeconds(b)===null||typeof b.name!=='string'||!Array.isArray(b.hr)||b.hr.length!==2||!b.hr.every(finite)||b.hr[0]<0||b.hr[1]>220||b.hr[1]<b.hr[0]))return null;
+ const phases=[];let seconds=0;
  for(const [index,b] of blocks.entries()){
-  if(b.minutes===0)continue;
-  phases.push({index,name:b.name,minutes:b.minutes,start:total,end:total+b.minutes,hr:[...b.hr],color:PHASE_COLORS[index]});
-  total+=b.minutes;
+  const duration=phaseSeconds(b);if(!duration)continue;
+  phases.push({index,name:b.name,minutes:b.minutes,start:seconds/60,end:(seconds+duration)/60,hr:[...b.hr],color:PHASE_COLORS[index%PHASE_COLORS.length]});
+  seconds+=duration;
  }
- if(!total||total>600)return null;
+ const total=seconds/60;if(!total||total>600)return null;
  const lo=Math.max(0,10*Math.floor((Math.min(...phases.map(p=>p.hr[0]))-5)/10));
  const hi=Math.min(220,Math.max(lo+10,10*Math.ceil((Math.max(...phases.map(p=>p.hr[1]))+5)/10)));
  return {phases,total,lo,hi};
@@ -50,7 +51,7 @@ export function renderSegmentProgress(el,model,elapsedMs){
   el.dataset.timeline=key;el.replaceChildren();
   for(const p of state.parts){
    const part=document.createElement('span'),fill=document.createElement('i');
-   part.className='session-segment';part.style.flexGrow=String(p.minutes);part.style.setProperty('--segment',p.color);part.title=p.name+' · '+p.minutes+' min';
+   part.className='session-segment';part.style.flexGrow=String(p.minutes);part.style.setProperty('--segment',p.color);part.title=p.name+' · '+phaseDuration(p);
    part.append(fill);el.append(part);
   }
  }

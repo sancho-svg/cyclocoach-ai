@@ -1,7 +1,8 @@
+import {workoutTypes,phaseSeconds,MAX_PHASES} from './structured-workout.mjs';
 import {validateTerrainProfile} from './terrain-profile.mjs';
 // Local, versioned handoff. No network, no automatic prescription or history write.
 export const DRAFT_KEY='cyclocoach-plan-route-v1';
-const finite=Number.isFinite,types=['endurance','cadence','récupération','expérimentation'];
+const finite=Number.isFinite,types=workoutTypes;
 const interval=(x,max)=>Array.isArray(x)&&x.length===2&&x.every(n=>finite(n)&&n>=0&&n<=max)&&x[0]<=x[1];
 const dateOK=x=>typeof x==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(x)&&finite(Date.parse(x));
 export function routeRange(plan){
@@ -14,7 +15,7 @@ export function planDraft(plan,day,now=Date.now()){
  return checkDraft({version:1,issued:now,session,range,blocks:plan.A.blocks},now);
 }
 export function validateRoutePhases(blocks,minutes){
- if(!Array.isArray(blocks)||blocks.length<1||blocks.length>8||blocks.some(b=>!Number.isInteger(b.minutes)||b.minutes<0||!interval(b.hr,220)||typeof b.name!=='string'||b.name.length>100||typeof b.instruction!=='string'||b.instruction.length>3000)||blocks.reduce((n,b)=>n+b.minutes,0)!==minutes)throw Error('Phases invalides.');
+ if(!Array.isArray(blocks)||blocks.length<1||blocks.length>MAX_PHASES||blocks.some(b=>phaseSeconds(b)===null||!interval(b.hr,220)||typeof b.name!=='string'||b.name.length>100||typeof b.instruction!=='string'||b.instruction.length>3000)||blocks.reduce((n,b)=>n+phaseSeconds(b),0)!==minutes*60)throw Error('Phases invalides.');
  return blocks.map(b=>({name:b.name,minutes:b.minutes,hr:[...b.hr],instruction:b.instruction}));
 }
 export function checkDraft(d,now=Date.now(),{checkAge=true}={}){
