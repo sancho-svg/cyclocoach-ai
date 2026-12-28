@@ -25,3 +25,5 @@ details{border:1px solid var(--line);border-radius:12px;padding:10px}
 summary{font-weight:650;color:var(--ink)}
 :focus-visible{outline:3px solid #1d8abb;outline-offset:3px}
 @media (max-width:359px){main{padding:10px 10px 24px}section{padding:15px 12px}}
+
+.return-files{display:block;min-height:48px;padding:12px 14px;text-align:center;border:1px solid var(--line);border-radius:11px;color:var(--ink);background:white;text-decoration:none;font-weight:700;margin:12px 0}

@@ -387,3 +387,17 @@
  .coach-extra-questions>summary{font-size:13px;min-height:24px;padding:3px 0}
  .coach-extra-questions .coach-suggestions{margin-top:7px}
 }
+
+/* RC51 — priority actions and progressive disclosure. */
+@media screen{
+ .home-recommendation{border-color:#b8d9cd}
+ .today-state{font-size:14px;color:#075d4a;font-weight:700;margin:0 0 10px}
+ .next-quick{display:grid;grid-template-columns:1fr;gap:4px;padding:12px;background:#e8f5ee;border:1px solid #d5e8df;border-radius:12px;color:#234c42}
+ .next-quick strong{font-size:26px;line-height:1.2;color:#075d4a}
+ .next-quick span{font-size:14px}
+ .home-recommendation>button{width:100%;margin:6px 0 0}
+ .next-route{margin-top:8px;padding:8px 10px}
+ .gpx-option{margin:8px 0 14px;padding:10px 12px}
+ .gpx-option summary{font-weight:700;font-size:14px;padding:5px 0}
+ .progress-focus{border-color:#cde7d9}
+}

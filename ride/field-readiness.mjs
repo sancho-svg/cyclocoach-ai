@@ -52,7 +52,7 @@ export function createFieldEvidence(){
  function stop({elapsedMs,rollingMs,hydration,workout,wake,interrupted=false}={}){
   if(!active)return result;active=false;finished=true;
   const seconds=n=>finite(n)&&n>=0?Math.round(n/1000):null;
-  result={format:'CycloCoach-field-evidence-v1',version:'RC50',prepared:{...prepared},duration:{elapsedSeconds:seconds(elapsedMs),rollingSeconds:seconds(rollingMs)},samples:{...counts},navigationAudio:{...nav},
+  result={format:'CycloCoach-field-evidence-v1',version:'RC51',prepared:{...prepared},duration:{elapsedSeconds:seconds(elapsedMs),rollingSeconds:seconds(rollingMs)},samples:{...counts},navigationAudio:{...nav},
    hydration:counters(hydration,['requests','ended','cancelled','errors','skippedUnavailable','skippedInterrupted','skippedExpired']),
    workoutAudio:counters(workout,['requests','ended','beepOnly','errors','cancelled','skipped']),
    screen:counters(wake,['requests','acquired','losses','reacquired','refused','unavailable']),

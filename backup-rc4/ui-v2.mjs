@@ -6,6 +6,7 @@ let generation=0,phase='inspect',busy=false,ctrl=null,iter=null,volume=null,rece
 const ck=(b,m)=>{if(!b)throw Error(m)};
 function status(t){$('status').textContent=t}
 function update(){
+ $('returnFiles').hidden=busy||!!iter||!['inspect','password','done','failed'].includes(phase);
  const keyOk=[...$('pass').value].length>=12&&$('pass').value===$('confirm').value;
  const verifyOk=receipt&&$('files').files.length===receipt.volumeCount+1&&$('verifyPass').value.length>=12;
  $('consent').hidden=phase!=='inspect';$('passwords').hidden=phase!=='password';$('verify').hidden=phase!=='verify';

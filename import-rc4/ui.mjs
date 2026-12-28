@@ -4,6 +4,7 @@ const $=id=>document.getElementById(id);
 let phase='inspect',busy=false,repo=null,ctrl=null,report=null;
 const status=t=>{$('status').textContent=t};
 function update(){
+ $('returnFiles').hidden=busy||!['inspect','select','done','failed'].includes(phase);
  $('consent').hidden=phase!=='inspect';$('select').hidden=phase!=='select';
  $('go').textContent={inspect:'Vérifier la base',select:'Analyser et importer les nouveaux FIT',done:'Import terminé',failed:'Interrompu — recharger la page'}[phase];
  $('go').disabled=busy||!(phase==='inspect'?$('idle').checked&&$('saved').checked:phase==='select'?$('files').files.length>0:false);

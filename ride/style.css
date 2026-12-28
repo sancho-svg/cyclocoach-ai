@@ -290,3 +290,9 @@ section.setup,.dashboard{background:#fff;border:1px solid #dce4ee;border-radius:
 #preflightNote,.field-note{font-size:13px;line-height:1.45;color:#496675;margin:8px 0 0}
 .field-report{background:white;border:1px solid #dce4ee;border-radius:16px;margin:12px 0;padding:14px}.field-report h2{font-size:19px;margin:0 0 6px}
 .field-report button{margin-top:12px}
+
+/* RC51: display preparation stages without changing start conditions. */
+#voicePackOptions{border:1px solid #d6e1ea;border-radius:10px;padding:8px 10px;margin:8px 0 0}
+#voicePackOptions summary{font-weight:650;font-size:14px;color:#234c54}
+#voicePackOptions[open] summary{margin-bottom:8px}
+#stepName{font-weight:650;text-align:right}
