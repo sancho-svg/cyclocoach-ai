@@ -353,9 +353,9 @@
  .coach-search form{display:grid;gap:6px;margin:12px 0}
  .coach-search label{font-size:13px;font-weight:650;margin:0}
  .coach-search select{width:100%;max-width:100%;min-width:0}
- .coach-input-row{display:flex;gap:6px;min-width:0}
- .coach-input-row input{min-width:0;flex:1;font-size:16px;width:100%;margin:0}
- .coach-input-row button{min-width:0;flex:none;margin:0;padding:8px 13px;background:#086b59}
+ .coach-input-row{display:flex;flex-direction:column;gap:8px;min-width:0}
+ .coach-input-row textarea{box-sizing:border-box;min-width:0;width:100%;min-height:120px;font:inherit;font-size:16px;line-height:1.5;margin:0;padding:10px 12px;resize:vertical;overflow-wrap:anywhere}
+ .coach-input-row button{width:100%;min-width:0;margin:0;padding:10px 13px;background:#086b59}
  .coach-question-list,.coach-suggestions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
  .coach-question-chip{min-height:46px;min-width:0;text-align:left;background:#edf5f2;color:#075d4a;border:1px solid #d1e5dd;white-space:normal;line-height:1.35;font-size:13px;padding:9px 10px;margin:0}
  .coach-response{margin:12px 0 0;padding:12px;background:#f0f7f4;border:1px solid #d1e5dd;border-radius:13px;overflow-wrap:anywhere}

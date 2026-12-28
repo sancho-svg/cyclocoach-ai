@@ -1,4 +1,5 @@
-// RC50: conservative French intent routing over local FIT-derived analyses.
+// RC52: bounded multiline questions; RC50: conservative French intent routing over local FIT-derived analyses.
+export const MAX_COACH_QUESTION_LENGTH=1000;
 export const QUICK_QUESTIONS=Object.freeze([
  'Sur quels parcours suis-je le plus à l’aise ?',
  'Quelle cadence donne la meilleure VAM ?',
@@ -56,7 +57,7 @@ const distance=q=>/\bdistance[s]?\b|\bkilometr(?:e[s]?|age)\b|\bkm\b/.test(q);
 const gain=q=>/\bdenivele\b|\bd[+]\b|\bgain vertical\b/.test(q);
 const duration=q=>/\bduree[s]?\b|\bheure[s]?\b|\btemps\b/.test(q);
 export function resolveCoachQuestion(input,result){
- const raw=String(input??'').slice(0,240),q=norm(raw),scope=scopeFrom(q),items=allQuestions(result),bands=questionSlopes(raw),band=bands?.length===1?bands[0]:null,multiple=!!(bands&&bands.length>1);
+ const raw=String(input??'').slice(0,MAX_COACH_QUESTION_LENGTH),q=norm(raw),scope=scopeFrom(q),items=allQuestions(result),bands=questionSlopes(raw),band=bands?.length===1?bands[0]:null,multiple=!!(bands&&bands.length>1);
  const msg=(type,extra={})=>({type,scope,...extra});
  const take=(theme,...indices)=>msg('portrait',{answers:indices.map(i=>group(result,theme)[i]).filter(Boolean)});
  if(q.length<3)return msg('empty');

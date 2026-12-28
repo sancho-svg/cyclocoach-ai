@@ -5,7 +5,7 @@ import {phaseDuration} from './structured-workout.mjs';
 import {reviewZones,zonesReviewHTML,readZoneReview} from './hr-zones-review.mjs';
 import {buildPortrait,portraitQuestions,portraitHTML,portraitCards,portraitQuestionOptions,PORTRAIT_THEMES,terrainInsights,volumeInsights,overallInsights} from './cyclist-portrait.mjs';
 import {answersHTML,directCadenceHTML,adaptiveCadenceAnswers,rideAnswerHTML,progressAnswerHTML,climbAnswerHTML} from './coach-answers.mjs';
-import {resolveCoachQuestion,questionContext,QUICK_QUESTIONS,EXTRA_QUESTIONS} from './coach-search.mjs';
+import {resolveCoachQuestion,questionContext,QUICK_QUESTIONS,EXTRA_QUESTIONS,MAX_COACH_QUESTION_LENGTH} from './coach-search.mjs';
 import {descentPanel} from './descent.mjs';
 import {climbProfilePanel} from './climb-peers.mjs';
 import {PAIR_METRICS,pairPanel,pairResult} from './ride-pair.mjs';
@@ -81,7 +81,7 @@ function coachAnswerCard(row,brief=false){
 function coachSearchPanel(m,scope,result){
  const scopes=Object.entries(m.model.partition).filter(([,rs])=>rs.length); const options=(scopes.length?scopes:[[scope,[]]]).map(([k,rs])=>'<option value="'+k+'" '+(scope===k?'selected':'')+'>'+scopeNames[k]+' · '+rs.length+' FIT</option>').join('');
  const questionButtons=qs=>qs.map(q=>'<button type="button" class="coach-question-chip" data-coach-question="'+esc(q)+'">'+esc(q)+'</button>').join('');
- return '<section class="coach-search"><h2>Pose ta question au coach</h2><p class="coach-search-meta">'+m.model.reports.length+' FIT cyclistes distincts analysés localement</p><form id="coachAsk"><label for="coachScope">Contexte</label><select id="coachScope">'+options+'</select><label for="coachQuery">Que souhaites-tu savoir ?</label><div class="coach-input-row"><input id="coachQuery" name="question" type="search" maxlength="240" autocomplete="off" placeholder="Ex. cadence optimale sur 5–6 %" value="'+esc(coachQuery)+'" required><button class="primary-action" type="submit">Répondre</button></div></form><div id="coachResult" aria-live="polite"></div><details class="coach-quick" '+(coachQuery?'':'open')+'><summary>Questions fréquentes</summary><div class="coach-suggestions">'+questionButtons(QUICK_QUESTIONS)+'</div><details class="coach-extra-questions"><summary>Autres sujets d’analyse</summary><div class="coach-suggestions">'+questionButtons(EXTRA_QUESTIONS)+'</div></details></details><p class="coach-evidence-line">Recherche locale parmi les analyses existantes. Aucune question ou donnée transmise à un service externe.</p></section>';
+ return '<section class="coach-search"><h2>Pose ta question au coach</h2><p class="coach-search-meta">'+m.model.reports.length+' FIT cyclistes distincts analysés localement</p><form id="coachAsk"><label for="coachScope">Contexte</label><select id="coachScope">'+options+'</select><label for="coachQuery">Que souhaites-tu savoir ?</label><div class="coach-input-row"><textarea id="coachQuery" name="question" rows="4" maxlength="'+MAX_COACH_QUESTION_LENGTH+'" autocomplete="off" placeholder="Ex. Quelle cadence préserve ma FC sur les pentes de 5 à 6 % ?" required>'+esc(coachQuery)+'</textarea><button class="primary-action" type="submit">Répondre</button></div></form><div id="coachResult" aria-live="polite"></div><details class="coach-quick" '+(coachQuery?'':'open')+'><summary>Questions fréquentes</summary><div class="coach-suggestions">'+questionButtons(QUICK_QUESTIONS)+'</div><details class="coach-extra-questions"><summary>Autres sujets d’analyse</summary><div class="coach-suggestions">'+questionButtons(EXTRA_QUESTIONS)+'</div></details></details><p class="coach-evidence-line">Recherche locale parmi les analyses existantes. Aucune question ou donnée transmise à un service externe.</p></section>';
 }
 function coachAnswersScreen(){
  const {m,scope,result,rs}=currentPortrait();
@@ -99,7 +99,7 @@ function updatePerformance(){
 }
 function runCoachQuestion(q){
  const root=document.querySelector('#coachResult');if(!root)return;
- q=String(q??'').trim().slice(0,240);coachQuery=q;if(!q){root.replaceChildren();return;}
+ q=String(q??'').trim().slice(0,MAX_COACH_QUESTION_LENGTH);coachQuery=q;if(!q){root.replaceChildren();return;}
  const {m,scope,result,rs}=currentPortrait(),wanted=questionContext(q);
  if(wanted&&wanted!=='mixed'&&wanted!==scope){root.innerHTML='<div class="coach-response"><strong>Contexte non disponible</strong><p>Aucun FIT vérifié dans ce contexte. Le coach ne mélange pas les sorties en intérieur et en extérieur.</p></div>';return;}
  const resolved=resolveCoachQuestion(q,result);let body='';
@@ -123,7 +123,7 @@ function runCoachQuestion(q){
 }
 function submitCoachQuestion(q){
  if(dataState!=='ready'||tab!=='Laboratoire')return;
- q=String(q??'').trim().slice(0,240);const t=performance.now(),wanted=questionContext(q),m=coachModel();coachQuery=q;
+ q=String(q??'').trim().slice(0,MAX_COACH_QUESTION_LENGTH);const t=performance.now(),wanted=questionContext(q),m=coachModel();coachQuery=q;
  if(wanted&&m.model.partition[wanted]?.length&&portraitScope!==wanted){portraitScope=wanted;render();}
  else{const input=document.querySelector('#coachQuery');if(input)input.value=q;runCoachQuestion(q);}
  perfAnswer=performance.now()-t;updatePerformance();
