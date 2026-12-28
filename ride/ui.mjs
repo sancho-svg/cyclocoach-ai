@@ -17,7 +17,7 @@ import {createWakeControl} from './vendor/native-activity/r32an/wake-control.mjs
 import {parseGPX,MAX_BYTES,summary} from './vendor/coach-route-weather/legacy/gpx.mjs';
 import {createRideView,projectTrace,traceFrame} from './model.mjs';
 import {createPairing,OneShotChannel} from './one-shot.mjs';
-import {createLocalAudio,isAntoine} from './audio.mjs';
+import {createLocalAudio,isAntoine,voiceKey} from './audio.mjs';
 import {createWorkoutAnnouncer,workoutMarkers} from './workout-announcer.mjs';
 import {elevationProfile,drawElevation} from './profile.mjs';
 import {buildGradeProfile,confirmedGradePosition,gradeWindow,gradeGraphic,gradeText,gradeBand,GRADE_COLORS,uphillAhead} from './grade-profile.mjs';
@@ -37,6 +37,7 @@ const stationarity=createStationaryGate();let sensorChoice=null,sensorBusy=false
 const hydration=createHydration({play:done=>audio.play(done),stop:()=>audio.stop('hydration')});
 const workoutAudio=createWorkoutAnnouncer({play:(text,done)=>audio.speak(text,done,true,'training'),stop:()=>audio.stop('training')});
 let phase='setup',busy=true,token=0,timer=null,trace=null,parsed=null,current=null,lastView=null,started=false,stopped=false,readingFile=false;
+let soundResult='idle',testedVoiceKey=null,soundEpoch=0;
 let roadMap=null,mapBusy=false,follower=null,navState=null,previewTimer=null,showWholeTrace=false;
 let gradeProfile=null,gradeTrace=null,gradeLast=null,gradeKey='';
 let routeWorker=null,routeBusy=false,loopCandidates=[],generatedSelection=null;
@@ -112,15 +113,17 @@ function update(){
  $('departureGate').hidden=!gate;
  if(gate){$('departureGate').dataset.state=gate.state;$('departureGate').textContent=gate.state==='NEAR'?'Départ du parcours confirmé à proximité · '+fmt(gate.distanceM)+' m.':gate.state==='FAR'?'Tu es à '+fmt(gate.distanceM)+' m du départ enregistré. Arrête la préparation avant de rejoindre le départ, ou reviens au coach pour choisir un autre parcours.':'Attends un GPS précis près du départ du parcours (± 30 m maximum).';}
  const paired=pairing.snapshot();
- const instructions={setup:['Préparer le roulage','Je suis à l’arrêt, Dura éteint.','Tester le son'],sound:['Vérifier le son','', 'Continuer vers les capteurs'],heart:['Préparer le Polar H10','Continuer sans Polar', $('check').checked?'Continuer sans Polar':paired.heart?'Utiliser le Polar associé':'Associer Polar H10'],cadence:['Préparer le Wahoo','Continuer sans Wahoo', $('check').checked?'Continuer sans Wahoo':paired.cadence?'Utiliser le Wahoo associé':'Associer Wahoo cadence'],connect:['Connecter les capteurs','Je suis toujours à l’arrêt, Dura éteint.','Connecter les capteurs et le GPS'],connecting:['Connexion en cours','','Connexion en cours…'],check:['Vérifier les mesures','J’ai vérifié les capteurs et les mesures disponibles.','Confirmer les mesures'],dura:['Préparer le Dura','Dura allumé pour son enregistrement indépendant, je suis toujours à l’arrêt.','Démarrer la sortie'],riding:['Roulage en cours','','En cours'],stopping:['Arrêt en cours','','Arrêt en cours…'],done:['Bilan descriptif','','Terminé'],blocked:['Roulage indisponible','','Bloqué']};
+ const instructions={setup:['Préparer le roulage','Je suis à l’arrêt, Dura éteint.','Tester le son'],sound:['Vérifier la voix Antoine',soundResult==='heard'?'J’ai entendu et reconnu Antoine.':soundResult==='unavailable'?'Je comprends : pas de guidage vocal, écran et bips si disponibles.':'', soundResult==='heard'?'Continuer avec Antoine':soundResult==='unavailable'?'Continuer sans voix':'Attendre le test sonore'],heart:['Préparer le Polar H10','Continuer sans Polar', $('check').checked?'Continuer sans Polar':paired.heart?'Utiliser le Polar associé':'Associer Polar H10'],cadence:['Préparer le Wahoo','Continuer sans Wahoo', $('check').checked?'Continuer sans Wahoo':paired.cadence?'Utiliser le Wahoo associé':'Associer Wahoo cadence'],connect:['Connecter les capteurs','Je suis toujours à l’arrêt, Dura éteint.','Connecter les capteurs et le GPS'],connecting:['Connexion en cours','','Connexion en cours…'],check:['Vérifier les mesures','J’ai vérifié les capteurs et les mesures disponibles.','Confirmer les mesures'],dura:['Préparer le Dura','Dura allumé pour son enregistrement indépendant, je suis toujours à l’arrêt.','Démarrer la sortie'],riding:['Roulage en cours','','En cours'],stopping:['Arrêt en cours','','Arrêt en cours…'],done:['Bilan descriptif','','Terminé'],blocked:['Roulage indisponible','','Bloqué']};
  const steps={setup:1,sound:2,heart:3,cadence:4,connect:5,connecting:5,check:6,dura:7};$('setupProgress').hidden=!steps[phase];if(steps[phase]){$('stepProgress').value=steps[phase];$('stepText').textContent='Étape '+steps[phase]+' sur 7';}
  const [h,c,b]=instructions[phase];$('heading').textContent=h;$('checkText').textContent=c;$('go').textContent=b;
- $('instruction').textContent=phase==='riding'?'Ne manipule pas le téléphone en roulant. Arrête-toi avant de toucher l’écran.':phase==='setup'?(trainingDraft?(linked?'Parcours enregistré. Tu peux préparer tes capteurs et le guidage.':'Choisis et enregistre le parcours de cette séance, puis prépare le roulage.'):'Propose une boucle ou importe un GPX. Aucun FIT de ton historique ne sera modifié.'):phase==='sound'?'Écoute le bip et la voix française. La voix Antoine est prioritaire si disponible. Vérifie le volume à l’arrêt.':phase==='heart'||phase==='cadence'?'Capteurs réveillés, Dura éteint. Sélection volontaire, aucune association pendant le roulage.':phase==='dura'?'Allume le Dura maintenant. Il doit rester un enregistreur indépendant.':phase==='check'?(connectionReady()?'Les valeurs peuvent attendre une mesure réelle. Une absence reste affichée à —.':'Connexion BLE en cours. Laisse le Dura éteint.'):' ';
+ $('instruction').textContent=phase==='riding'?'Ne manipule pas le téléphone en roulant. Arrête-toi avant de toucher l’écran.':phase==='setup'?(trainingDraft?(linked?'Parcours enregistré. Tu peux préparer tes capteurs et le guidage.':'Choisis et enregistre le parcours de cette séance, puis prépare le roulage.'):'Propose une boucle ou importe un GPX. Aucun FIT de ton historique ne sera modifié.'):phase==='sound'?'Antoine est la seule voix autorisée. Écoute le test à l’arrêt. Si ce n’est pas sa voix, ne confirme pas ; relance le test. Le guidage vocal ne sera pas disponible sans Antoine.':phase==='heart'||phase==='cadence'?'Capteurs réveillés, Dura éteint. Sélection volontaire, aucune association pendant le roulage.':phase==='dura'?'Allume le Dura maintenant. Il doit rester un enregistreur indépendant.':phase==='check'?(connectionReady()?'Les valeurs peuvent attendre une mesure réelle. Une absence reste affichée à —.':'Connexion BLE en cours. Laisse le Dura éteint.'):' ';
  $('routeSetup').hidden=phase!=='setup';$('checkLabel').hidden=!c;$('go').hidden=phase==='riding';$('fullStartLabel').hidden=phase!=='dura';
- const required=['setup','connect','check','dura'].includes(phase),can=['setup','sound','heart','cadence','connect','check','dura'].includes(phase);
- $('go').disabled=busy||sensorBusy||!!sensorChoice||readingFile||mapBusy||routeBusy||trainingSaving||!appScope()||!can||(required&&!$('check').checked)||(phase==='check'&&!connectionReady())||(phase==='setup'&&!!trainingDraft&&!linked)||(phase==='dura'&&!!trainingDraft&&(!linked||gate?.state!=='NEAR'));
+ const required=['setup','sound','connect','check','dura'].includes(phase),can=['setup','sound','heart','cadence','connect','check','dura'].includes(phase);
+ $('go').disabled=busy||sensorBusy||!!sensorChoice||readingFile||mapBusy||routeBusy||trainingSaving||!appScope()||!can||(required&&!$('check').checked)||(phase==='sound'&&!['heard','unavailable'].includes(soundResult))||(phase==='check'&&!connectionReady())||(phase==='setup'&&!!trainingDraft&&!linked)||(phase==='dura'&&!!trainingDraft&&(!linked||gate?.state!=='NEAR'));
  $('stop').disabled=!['connecting','check','dura','riding'].includes(phase);$('stop').textContent=phase==='riding'?'Terminer la sortie':'Interrompre à l’arrêt';
- $('check').disabled=busy||!appScope()||!can;
+ $('check').disabled=busy||!appScope()||!can||(phase==='sound'&&!['heard','unavailable'].includes(soundResult));
+ $('retryVoice').hidden=phase!=='sound';$('retryVoice').disabled=phase!=='sound'||soundResult==='testing'||busy||$('check').checked;
+ $('voiceNotRecognized').hidden=phase!=='sound'||soundResult!=='heard';$('voiceNotRecognized').disabled=phase!=='sound'||soundResult!=='heard'||$('check').checked;
  $('returnHome').hidden=['connecting','check','dura','riding','stopping'].includes(phase)||busy; $('rideImportFit').hidden=!(started&&phase==='done');
  document.body.dataset.riding=String(phase==='riding');
  $('prepareMap').disabled=phase!=='setup'||mapBusy||routeBusy||busy||!!roadMap;
@@ -374,7 +377,7 @@ $('mapFullscreen').addEventListener('click',toggleFullscreen);
 window.addEventListener('resize',()=>{if(expansion.active()){gestures.cancel();repaintMap()}});
 if(typeof ResizeObserver==='function'){const observer=new ResizeObserver(()=>{if(expansion.active())repaintMap()});observer.observe($('map'));observer.observe($('mapBottom'));}
 
-function voiceLabel(){const v=audio.voice();return isAntoine(v)?'Antoine · voix française locale':v?'Antoine indisponible · voix locale '+String(v.name||'français'):'Antoine indisponible · bip seul';}
+function voiceLabel(){const v=audio.voice();return isAntoine(v)?String(v.name)+' · voix française locale':'Antoine indisponible ou désactivé · aucune autre voix';}
 function hasWorkoutVoice(){return !!(trainingDraft&&trainingSaved&&workoutMarkers(trainingDraft.blocks,trainingDraft.session.type).length);}
 function pumpRideAudio(view,t){
  workoutAudio.observe(view,t,{visible:visible()});
@@ -410,7 +413,7 @@ function renderTraining(v){
  $('fullTrainingTarget').textContent=p.hr?'FC prévue '+$('rideTrainingHR').textContent:'Aucune cible de phase';
  $('rideTrainingInstruction').textContent=presentation.instruction;
  $('fullTrainingInstruction').textContent=presentation.short??presentation.instruction;
- for(const id of ['rideTrainingStatus','fullTrainingStatus'])$(id).textContent=presentation.status+(hasWorkoutVoice()?' · '+(isAntoine(audio.voice())?'Voix Antoine':audio.voice()?'Voix locale (Antoine absent)':'Bip seul (Antoine absent)'):'');
+ for(const id of ['rideTrainingStatus','fullTrainingStatus'])$(id).textContent=presentation.status+(hasWorkoutVoice()?' · '+(isAntoine(audio.voice())?'Voix Antoine':'Bip seul (Antoine absent ou désactivé)'):'');
  for(const id of ['rideTraining','fullTraining'])$(id).dataset.phaseKind=presentation.kind;
  $('rideTrainingFoot').textContent='Temps roulant observé ; arrêts et lacunes GPS exclus. '+(p.state==='COMPLETE'?'Ne cherche pas à rattraper un écart.':'Repères de séance, sans correction automatique.');
 }
@@ -431,7 +434,7 @@ function tick(){
  try{
   const {event,course}=source.readWithHeading();current={event,course};const t=now();
   if(!stationarity.observe(event.gps,t)){source.cancelRecovery();if(sensorChoice&&!sensorBusy)closeSensorPanel();}
-  if(phase==='riding'){model.accept(event,course,t);lastView=model.display(t);navState=follower?.observe(lastView)??null;monitorRejoin(lastView,t);render(lastView);const g=event.gps;hydration.observe(g.status==='OBSERVED'?{t:g.timestamp,lat:g.lat,lon:g.lon,accuracy:g.accuracyM,speed:g.speedMps}:null,t);pumpRideAudio(lastView,t);const h=hydration.summary();$('hydrationState').textContent=audio.ready()?'Hydratation : '+Math.floor(h.rollingMs/60000)+' min de roulage qualifié · '+h.requests+' rappel(s)':'Hydratation : son indisponible';}
+  if(phase==='riding'){model.accept(event,course,t);lastView=model.display(t);navState=follower?.observe(lastView)??null;monitorRejoin(lastView,t);render(lastView);const g=event.gps;hydration.observe(g.status==='OBSERVED'?{t:g.timestamp,lat:g.lat,lon:g.lon,accuracy:g.accuracyM,speed:g.speedMps}:null,t);pumpRideAudio(lastView,t);const h=hydration.summary();$('soundState').textContent=isAntoine(audio.voice())?'Voix Antoine sélectionnée':'Voix Antoine indisponible ou désactivée · guidage visuel et bips';$('hydrationState').textContent=audio.ready()?'Hydratation : '+Math.floor(h.rollingMs/60000)+' min de roulage qualifié · '+h.requests+' rappel(s)':'Hydratation : son indisponible';}
   else{const tmp=createRideView();tmp.start(event.at);tmp.accept(event,course,t);const v=tmp.display(t);render({...v,elapsedMs:null});update()}
  }catch{stationarity.clear();source.cancelRecovery();closeSensorPanel();if(started&&!stopped){workoutAudio.gap();hydration.gap();model.gap();follower?.reset();clearConnector();incidentAnchor=null;navState=null;lastView=model.display(now());render(lastView)}else render(null)}
 }
@@ -444,17 +447,35 @@ async function stop(why='Arrêt demandé à l’arrêt.'){
  try{await source.stop();if(source.status().state!=='IDLE')throw Error('ARRET');transition('done');status(started?'Sortie terminée. Termine et enregistre la sortie sur le Dura, puis importe son FIT.':'Préparation interrompue. Aucun FIT de l’historique modifié.');updateActivityControls()}
  catch{transition('blocked');status('Arrêt non confirmé. Ne relance pas le banc.')}
 }
+async function runSoundTest(){
+ if(phase!=='sound'||soundResult==='testing'||!visible())return;
+ const attempt=++soundEpoch;soundResult='testing';testedVoiceKey=null;$('check').checked=false;audio.enableVoice(true);update();
+ const armed=await audio.arm();if(phase!=='sound'||!visible()||soundResult!=='testing'||soundEpoch!==attempt)return;
+ $('soundState').textContent=armed?'Test du bip et de la voix · '+voiceLabel():'Son indisponible sur cet appareil';
+ function finish(outcome,meta){
+  if(phase!=='sound'||soundResult!=='testing'||soundEpoch!==attempt)return;
+  testedVoiceKey=outcome==='ended'&&!meta?.beepOnly&&meta?.voiceKey&&meta.voiceKey===voiceKey(audio.voice())?meta.voiceKey:null;
+  soundResult=testedVoiceKey?'heard':'unavailable';
+  $('soundState').textContent=soundResult==='heard'?'Voix sélectionnée : '+meta.voiceName+' · confirme uniquement si tu as reconnu Antoine.':'Antoine non confirmé. Aucune autre voix ne sera utilisée ; navigation visuelle, rappels sonores si le bip fonctionne.';
+  $('check').checked=false;update();
+ }
+ if(!armed||!audio.speak('Hydratation. Attention, début du fractionné. Fin du fractionné.',finish,true,'test'))finish('error');
+}
+$('retryVoice').addEventListener('click',()=>void runSoundTest());
+$('voiceNotRecognized').addEventListener('click',()=>{if(phase==='sound'&&soundResult==='heard'){soundResult='unavailable';audio.enableVoice(false);$('check').checked=false;$('soundState').textContent='Antoine non reconnu : voix désactivée. Relance le test ou continue sans voix.';update();}});
 async function go(){
  if($('go').disabled||!visible())return;
  if(phase==='dura'&&trainingDraft&&(!trainingSaved||departureGate(selectedTrainingRoute(),drawnView,now()).state!=='NEAR')){update();return}
  const g=++token;
  if(phase==='setup'){
-  busy=true;update();const armed=await audio.arm();if(g!==token)return;busy=false;
-  $('soundState').textContent=armed?'Test du bip et de la voix · '+voiceLabel():'Son indisponible sur cet appareil';
-  const testText=hasWorkoutVoice()?(trainingDraft.session.type==='fractionné'?'Hydratation. Attention, début du fractionné. Fin du fractionné.':'Hydratation. Début du bloc d’effort. Fin du bloc d’effort.'):'Hydratation';
-  if(armed)audio.speak(testText,(outcome,meta)=>{if(outcome==='error')$('soundState').textContent='Son : lecture interrompue ou refusée · '+voiceLabel();else if(outcome==='ended')$('soundState').textContent=meta?.beepOnly?'Test du bip terminé · aucune voix française locale disponible':'Lecture terminée selon le navigateur · voix '+(meta?.voiceName??'non identifiée')+' · confirme à l’écoute.';},true,'test');
-  transition('sound');
- }else if(phase==='sound'){audio.stop();transition('heart');}
+  transition('sound');void runSoundTest();
+ }else if(phase==='sound'){
+  if(!$('check').checked||!['heard','unavailable'].includes(soundResult))return;
+  const confirmed=soundResult==='heard'&&audio.pinVoice(testedVoiceKey);if(soundResult==='heard'&&!confirmed){soundResult='unavailable';testedVoiceKey=null;$('check').checked=false;$('soundState').textContent='La voix testée a changé ou disparu. Relance le test ou confirme le mode sans voix.';update();return}if(!confirmed)audio.enableVoice(false);audio.stop();
+  if(!confirmed)$('soundState').textContent='Voix désactivée pour cette sortie · guidage visuel et bips disponibles selon appareil.';
+  else $('soundState').textContent='Voix Antoine reconnue lors du test pré-départ.';
+  transition('heart');
+ }
  else if(phase==='heart'||phase==='cadence'){
   const kind=phase,skip=$('check').checked;
   try{if(skip)pairing.skip(kind);else if(!pairing.snapshot()[kind]){busy=true;update();await pairing.choose(kind)}
@@ -647,8 +668,8 @@ $('gpx').addEventListener('change',async()=>{
 $('gpsRetry').addEventListener('click',()=>{if(previewPhase()&&appScope()&&visible())preview.retry()});$('mapMode').addEventListener('click',()=>{if(previewPhase()&&trace){showWholeTrace=!showWholeTrace;overviewZoom=null;if(!showWholeTrace)cyclistZoom.recenter();gestures.cancel();routeDraw(null)}});$('prepareMap').addEventListener('click',()=>void loadMap(true));$('items').addEventListener('change',()=>{selectTrace();update()});$('importSafety').addEventListener('change',update);$('zoomIn').addEventListener('click',()=>zoomStep(1/1.6));$('zoomOut').addEventListener('click',()=>zoomStep(1.6));$('zoomReset').addEventListener('click',resetMapZoom);$('check').addEventListener('change',update);$('go').addEventListener('click',go);$('stop').addEventListener('click',()=>{void stop()});
 for(const [kind,[id]] of Object.entries(sensorKinds))$(id).addEventListener('click',()=>openSensorPanel(kind));
 $('sensorConfirm').addEventListener('change',renderSensors);$('sensorConnect').addEventListener('click',()=>void connectIcon());$('sensorCancel').addEventListener('click',()=>{if(!sensorBusy){closeSensorPanel();update()}});
-globalThis.speechSynthesis?.addEventListener?.('voiceschanged',()=>{if(phase==='sound'&&!audio.busy())$('soundState').textContent='Voix du téléphone · '+voiceLabel()+' · teste à l’arrêt.';});
-document.addEventListener('visibilitychange',()=>{if(!visible()){workoutAudio.gap();if(expansion.active())expansion.close();stationarity.clear();source.cancelRecovery();if(!sensorBusy)closeSensorPanel();renderSensors();gestures.cancel();if(routeBusy)finishLoops('Calcul interrompu : écran masqué.')}if(previewPhase()){if(!visible())stopPreview();else startPreview();}else if(!visible()&&['connecting','check','dura','riding'].includes(phase))void stop('Écran masqué : interruption de sécurité.')});
+globalThis.speechSynthesis?.addEventListener?.('voiceschanged',()=>{if(phase==='sound'&&soundResult!=='testing'&&!audio.busy()){if(soundResult==='heard'&&voiceKey(audio.voice())!==testedVoiceKey){soundResult='unavailable';$('check').checked=false;update()}$('soundState').textContent='Voix du téléphone · '+voiceLabel()+' · relance le test à l’arrêt.';}});
+document.addEventListener('visibilitychange',()=>{if(!visible()){if(phase==='sound'&&soundResult==='testing'){soundEpoch++;soundResult='unavailable';testedVoiceKey=null;audio.stop('test');$('soundState').textContent='Test interrompu : relance-le à l’arrêt.';$('check').checked=false;update()}workoutAudio.gap();if(expansion.active())expansion.close();stationarity.clear();source.cancelRecovery();if(!sensorBusy)closeSensorPanel();renderSensors();gestures.cancel();if(routeBusy)finishLoops('Calcul interrompu : écran masqué.')}if(previewPhase()){if(!visible())stopPreview();else startPreview();}else if(!visible()&&['connecting','check','dura','riding'].includes(phase))void stop('Écran masqué : interruption de sécurité.')});
 window.addEventListener('pagehide',()=>{closeRejoin();if(routeBusy)finishLoops('Calcul interrompu.');gestures.cancel();if(mapPaint!==null)cancelAnimationFrame(mapPaint);mapPaint=null;stopPreview();if(['connecting','check','dura','riding'].includes(phase)){workoutAudio.end();hydration.end();audio.stop();wake.close();void source.stop()}});
 if(!appScope()){busy=false;transition('blocked');status('Adresse non autorisée. Aucune acquisition.')}else{try{trainingDraft=takeDraft();if(trainingDraft)showTrainingContext()}catch{trainingDraft=null;status('Séance non transférée. Reviens au coach.')}update();render(null);startPreview();pairing.load().finally(()=>{busy=false;update();void loadMap(false)})}
 
