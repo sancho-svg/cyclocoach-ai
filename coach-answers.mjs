@@ -138,11 +138,12 @@ export function directCadenceHTML(reports,results,focus='vam',band=null){
  const qualified=descentAnswer(reports),d=qualified.count?qualified:descentAnswer(reports,true),shortNote=!qualified.count&&d.count?' Descentes courtes cumulées : observation indicative.':'';
  const wrap=(h,body)=>'<article class="coach-result-card"><h3>'+esc(h)+'</h3>'+body+'</article>';
  const cards=[];
- if(band===null||band===-1){
+ const included=i=>band===null||(Array.isArray(band)?band.includes(i):band===i);
+ if(included(-1)){
   cards.push(wrap('Descente',row('Cadence en pédalant',F(d.cadence)?measure(d.cadence,'tr/min',0):'Non déterminée',F(d.cadence)?d.cadCount+' sortie(s) avec cadence couverte.'+shortNote:'Pas de cadence exploitable.')+row('Roue libre',measure(d.coast,'%',0),d.coastCount+' sortie(s)')+row('Vitesse et FC observées',measure(d.speed,'km/h',1)+' · '+measure(d.hr,'bpm',0),d.count+' sortie(s) avec descente qualifiée.')+'<p>La VAM ascendante ne s’applique pas aux descentes. Aucune cadence optimale ni recherche de vitesse n’y est prescrite.</p>'));
  }
  for(const [i,g] of results.entries()){
-  if(band!==null&&i!==band)continue;
+  if(!included(i))continue;
   const title=i===0?'Plat · 0 %':g.label;
   let body;
   if(focus==='habitual'){const o=g.vam?.observed??g.speed?.observed;body=row('Cadence habituelle',F(o?.typical)?measure(o.typical,'tr/min',0):'Non mesurée',F(o?.typical)?'Médiane de '+o.bandCount+' sorties avec cadence mesurée. Ce n’est pas une cadence optimale.':'Aucune cadence habituelle qualifiée pour cette pente.');}

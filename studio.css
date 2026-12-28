@@ -380,3 +380,10 @@
  .coach-question-list,.coach-suggestions{grid-template-columns:1fr}
 }
 @media screen and (max-width:359px){.coach-input-row{flex-direction:column}.coach-profile-link{font-size:11px}}
+
+/* RC50 — a second, collapsed set of concrete questions. */
+@media screen{
+ .coach-extra-questions{margin:8px 0 0;padding:8px 9px;border-color:#d6e1ea}
+ .coach-extra-questions>summary{font-size:13px;min-height:24px;padding:3px 0}
+ .coach-extra-questions .coach-suggestions{margin-top:7px}
+}

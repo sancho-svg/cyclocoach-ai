@@ -4,3 +4,13 @@ main{max-width:560px;margin:0 auto;padding:24px 16px 36px}header{display:flex;al
 section{padding:24px 20px;background:#fff;border:1px solid var(--line);border-radius:18px;box-shadow:0 6px 24px #172e430c}h1{font-size:26px;line-height:1.15;margin:0 0 8px}.lead{font-size:17px;margin:0 0 20px;color:var(--muted)}
 #status{border:1px solid var(--line);background:#f5f8fa;border-radius:12px;padding:14px;margin-bottom:20px;font-weight:650}#status[data-state=success]{background:#e8f6f0;color:#095b43;border-color:#a6d9c6}#status[data-state=error]{background:#fff3ed;color:#983b19;border-color:#fac8aa}
 #fileLabel{display:block;font-size:16px;font-weight:700;margin-bottom:8px}input[type=file]{font:inherit;width:100%;min-height:60px;color:var(--muted);border:1px solid var(--line);border-radius:12px;padding:10px}input::file-selector-button{font:inherit;font-weight:700;color:white;background:var(--accent);border:0;border-radius:9px;padding:12px;cursor:pointer;margin-right:8px}input:disabled{opacity:.55}p{font-size:14px;color:var(--muted)}progress{width:100%;height:8px;margin:8px 0 12px;accent-color:var(--accent)}#listenArea{border-top:1px solid var(--line);padding-top:16px;margin-top:18px}#listenArea label{font-weight:700}audio{display:block;width:100%;margin-top:8px}.safe{padding:12px 0;border-top:1px solid var(--line);margin:18px 0 8px}#home{display:block;min-height:48px;padding:11px 8px;text-align:center;border:1px solid var(--line);border-radius:10px;text-decoration:none;color:var(--ink);font-weight:700}[hidden]{display:none!important}
+
+/* RC50: consistent mobile file controls, including very narrow viewports. */
+header{background:#142c43;color:white;border:1px solid #264a60;border-radius:16px;padding:16px;margin-bottom:12px}
+header small{color:#d0e0e9}
+main{padding:16px 16px 36px}
+section{min-width:0;padding:20px 16px}
+input[type=file]{font-size:16px;min-width:0;max-width:100%;overflow:hidden}
+input::file-selector-button{padding:10px}
+:focus-visible{outline:3px solid #1d8abb;outline-offset:3px}
+@media(max-width:359px){main{padding:10px 10px 24px}section{padding:15px 12px}}

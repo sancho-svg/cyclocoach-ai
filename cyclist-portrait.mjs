@@ -4,6 +4,7 @@ import {independentHistory} from './evaluation.mjs';
 import {match} from './route.mjs';
 import {windExposure} from './weather.mjs';
 import {labels} from './sport.mjs';
+import {descentStats} from './descent.mjs';
 import {esc} from './workspace.mjs';
 
 const F=Number.isFinite,day=86400000,valid=(x,a,b)=>F(x)&&x>=a&&x<=b,positive=x=>F(x)&&x>0;
@@ -99,7 +100,7 @@ export function terrainTrend(recent,prior,i,mode='performance'){
     if(Math.min(sa,sb)/Math.max(sa,sb)<.97||(i>0&&(!(va>0&&vb>0)||Math.min(va,vb)/Math.max(va,vb)<.97)))continue;
     changes.push(val(ar,'hr')-val(br,'hr'));
    }else{
-    const field=i?'vam':'speed',v=val(ar,field),w=val(br,field);
+    const field=mode==='speed'?'speed':i?'vam':'speed',v=val(ar,field),w=val(br,field);
     if(!(w>0&&v>0))continue;
     if(Math.abs(val(ar,'hr')-val(br,'hr'))>(wide?10:5))continue;
     changes.push(100*(v/w-1));
@@ -110,8 +111,9 @@ export function terrainTrend(recent,prior,i,mode='performance'){
  }
  // Whole-class descriptive medians; explicitly do not call this progress at equal effort.
  if(mode==='heart')return null;
- const get=r=>{const b=r.bands?.[i];return b?.seconds>=30&&positive(i?b.vam:b.speed)?i?b.vam:b.speed:null;};
- const x=pairedChange(recent,prior,get,i?'m/h':'km/h',true);
+ const field=mode==='speed'?'speed':i?'vam':'speed';
+ const get=r=>{const b=r.bands?.[i];return b?.seconds>=30&&positive(b[field])?b[field]:null;};
+ const x=pairedChange(recent,prior,get,field==='vam'?'m/h':'km/h',true);
  if(F(x.delta))return {delta:x.delta,recent:x.n,prior:x.m,wide:true,unit:'%',source:'descriptive'};
  return null;
 }
@@ -146,6 +148,52 @@ function firstPriority(rs){
 }
 const themes=[['overview','Mon bilan'],['progress','Ma progression'],['terrain','Mes parcours'],['endurance','Mon endurance'],['heart','Mon effort cardiaque'],['cadence','Mon pédalage'],['climbing','Mes montées'],['volume','Ma régularité'],['context','Ressenti et météo']];
 export {themes as PORTRAIT_THEMES};
+
+// RC50: precise slope and volume questions reuse the same verified local reports.
+const terrainMetrics={cadence:['Cadence en pédalant','tr/min',0],hr:['Fréquence cardiaque','bpm',0],speed:['Vitesse','km/h',1],vam:['VAM ascendante','m/h',0]};
+function terrainMeasure(r,i,k){
+ if(i===-1){const d=descentStats(r);return d&&d.seconds>=30&&F(d[k])?d[k]:null;}
+ const b=r.bands?.[i];return b?.seconds>=30&&F(b[k])&&(k!=='cadence'||b.cadenceCoverage>=50)&&(k!=='hr'||b.hrCoverage>=50)?b[k]:null;
+}
+function dateSpan(rs){return rs.length?'Du '+date(Date.parse(rs.at(-1).date))+' au '+date(Date.parse(rs[0].date))+' · '+rs.length+' FIT dans cette période.':'Aucun FIT dans cette période.';}
+export function terrainInsights(model,scope,{metric,metrics,bands,mode='observed',history=false}={}){
+ const all=model.partition[scope]??[],p=period(all),n=Math.floor(all.length/3);
+ const window=history&&mode==='trend'&&n>=1?{recent:all.slice(0,n),prior:all.slice(-n),method:'premier tiers et dernier tiers de ton historique (nombre égal de sorties)'}:history&&mode==='trend'?{recent:all,prior:[],method:'historique complet, sans série de référence'}:p;
+ const rows=history?all:p.recent,answerRows=[];
+ const requested=Array.isArray(bands)?[...new Set(bands)].filter(i=>Number.isInteger(i)&&i>=-1&&i<=6):[];
+ for(const i of requested)for(const m of metrics?.length?metrics:[metric]){
+  const label=i===-1?'Descente':i===0?'Plat · 0 %':labels[i],key=m==='performance'?(i>0?'vam':'speed'):m,info=terrainMetrics[key];
+  if(!info)continue;
+  const [name,unit,precision]=info,q=name+' · '+label;
+  if(key==='vam'&&i<=0){answerRows.push(answer(q,'Non applicable','La VAM ascendante ne s’applique pas au plat ni en descente.',null));continue;}
+  const get=r=>terrainMeasure(r,i,key),description=i===-1?'Médianes par sortie, descentes cumulées ≥30 s ; FC/cadence avec couverture ≥80 %. Pas de recherche de performance en descente.':'Médiane par sortie, au moins 30 s sur cette classe de pente.'+(['hr','cadence'].includes(key)?' Couverture du capteur ≥50 %.':'');
+  if(mode==='trend'){
+   if(i>=0&&key!=='cadence'){
+    const v=terrainTrend(window.recent,window.prior,i,key==='hr'?'heart':key==='speed'?'speed':'performance');
+    if(v){answerRows.push(answer(q,signed(v.delta,v.unit),v.source==='descriptive'?'Médianes de classe non appariées en FC ou en pente exacte ; ce n’est pas une preuve de progression à effort comparable. '+v.prior+' puis '+v.recent+' sorties. '+window.method+'.':'Pente arrondie identique ; '+(key==='hr'?'vitesse à ±3 % (et VAM à ±3 % en montée).':'FC proche (écart max '+(v.wide?10:5)+' bpm).')+' '+v.count+' strate(s), '+v.prior+' puis '+v.recent+' sorties. '+(v.wide?'Comparaison exploratoire. ':'Comparaison observationnelle. ')+window.method+'.',Math.min(v.recent,v.prior)));continue;}
+    const v0=metricAnswer(q,window.recent,get,unit,description+' Aucune comparaison appariée entre périodes pour cette classe.',precision);answerRows.push(v0);continue;
+   }
+   const x=pairedChange(window.recent,window.prior,get,unit,key==='speed');
+   if(F(x.delta)){answerRows.push(answer(q,signed(x.delta,key==='speed'?'%':unit,1),num(x.y,unit,precision)+' → '+num(x.x,unit,precision)+' ; '+x.m+' puis '+x.n+' sorties. Comparaison descriptive, conditions non appariées. '+window.method+'. '+description,Math.min(x.m,x.n)));continue;}
+   answerRows.push(metricAnswer(q,window.recent,get,unit,description+' Valeur récente, sans référence antérieure exploitable pour cette classe.',precision));continue;
+  }
+  answerRows.push(metricAnswer(q,rows,get,unit,description+' '+dateSpan(rows),precision));
+ }
+ return answerRows;
+}
+export function volumeInsights(model,scope,{metrics,year=null}={}){
+ const all=model.partition[scope]??[],rows=Number.isInteger(year)?all.filter(r=>r.date.slice(0,4)===String(year)):all;
+ const defs={distance:['Distance cumulée',distance,'km',1],gain:['Dénivelé positif cumulé',gain,'m D+',0],duration:['Temps chronométré cumulé',duration,'h',1],count:['Sorties distinctes',r=>1,'sortie(s)',0]};
+ return (metrics??[]).filter(k=>defs[k]).map(k=>{
+  const [label,get,unit,precision]=defs[k],a=rows.map(get).filter(F),q=label+(year?' · '+year:' · depuis tes débuts');
+  return answer(q,a.length?num(sum(a),unit,precision):'Aucune mesure enregistrée',dateSpan(rows)+' '+a.length+' sorties renseignées'+(a.length?' ; somme des relevés connus.':' ; aucune absence d’activité déduite.')+(year?' Année civile UTC des dates FIT.':''),a.length);
+ });
+}
+export function overallInsights(model,scope,{metrics}={}){
+ const rows=model.partition[scope]??[];
+ return (metrics??[]).filter(k=>k==='cadence'||k==='hr').map(k=>metricAnswer((k==='cadence'?'Cadence habituelle':'FC habituelle')+' · historique complet',rows,k==='cadence'?cad:avgHR,k==='cadence'?'tr/min':'bpm','Médiane par sortie ; mesure roulante couverte ou résumé FIT. '+dateSpan(rows),0));
+}
+
 export function buildPortrait(input,{weather=()=>null,feel=()=>null}={}){
  const reports=distinct(input),partition=Object.fromEntries(['outdoor','indoor','unknown'].map(k=>[k,reports.filter(r=>context(r)===k)]));
  // Never mix indoor and road when a context is identifiable. Select the most

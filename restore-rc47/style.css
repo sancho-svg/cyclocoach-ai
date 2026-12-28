@@ -1,1 +1,6 @@
 label{display:block;font-weight:650;margin:12px 0 6px}input[type=password]{width:100%;min-height:48px;border:1px solid var(--line);border-radius:8px;padding:10px;font:inherit}.check{display:flex;align-items:flex-start;gap:8px;font-size:14px;font-weight:500;line-height:1.5}.check input{width:20px;height:20px;flex:none;margin-top:3px}button{width:100%;min-height:48px;margin:12px 0 0;padding:12px 14px;border:0;border-radius:10px;background:var(--accent);color:white;font:inherit;font-weight:700;cursor:pointer}button:disabled{opacity:.42;cursor:default}.secondary{background:white;color:var(--ink);border:1px solid var(--line)}#preview{border-top:1px solid var(--line);margin-top:16px;padding-top:8px}#counts{font-weight:650;color:var(--ink)}
+
+/* RC50: keep the companion's mobile controls and states coherent with Fichiers. */
+input[type=file]{font-size:16px;min-width:0;max-width:100%;overflow:hidden}
+button{overflow-wrap:anywhere}
+:focus-visible{outline:3px solid #1d8abb;outline-offset:3px}
