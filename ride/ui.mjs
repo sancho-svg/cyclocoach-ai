@@ -18,6 +18,8 @@ import {parseGPX,MAX_BYTES,summary} from './vendor/coach-route-weather/legacy/gp
 import {createRideView,projectTrace,traceFrame} from './model.mjs';
 import {createPairing,OneShotChannel} from './one-shot.mjs';
 import {createLocalAudio,isAntoine,voiceKey} from './audio.mjs';
+import {verifyPack,PACK_BYTES,resolveClip} from './antoine-pack.mjs';
+import {findAntoine,saveAntoine} from './antoine-store.mjs';
 import {createWorkoutAnnouncer,workoutMarkers} from './workout-announcer.mjs';
 import {elevationProfile,drawElevation} from './profile.mjs';
 import {buildGradeProfile,confirmedGradePosition,gradeWindow,gradeGraphic,gradeText,gradeBand,GRADE_COLORS,uphillAhead} from './grade-profile.mjs';
@@ -37,7 +39,7 @@ const stationarity=createStationaryGate();let sensorChoice=null,sensorBusy=false
 const hydration=createHydration({play:done=>audio.play(done),stop:()=>audio.stop('hydration')});
 const workoutAudio=createWorkoutAnnouncer({play:(text,done)=>audio.speak(text,done,true,'training'),stop:()=>audio.stop('training')});
 let phase='setup',busy=true,token=0,timer=null,trace=null,parsed=null,current=null,lastView=null,started=false,stopped=false,readingFile=false;
-let soundResult='idle',testedVoiceKey=null,soundEpoch=0;
+let soundResult='idle',testedVoiceKey=null,soundEpoch=0,packLoading=true;
 let roadMap=null,mapBusy=false,follower=null,navState=null,previewTimer=null,showWholeTrace=false;
 let gradeProfile=null,gradeTrace=null,gradeLast=null,gradeKey='';
 let routeWorker=null,routeBusy=false,loopCandidates=[],generatedSelection=null;
@@ -116,13 +118,14 @@ function update(){
  const instructions={setup:['Préparer le roulage','Je suis à l’arrêt, Dura éteint.','Tester le son'],sound:['Vérifier la voix Antoine',soundResult==='heard'?'J’ai entendu et reconnu Antoine.':soundResult==='unavailable'?'Je comprends : pas de guidage vocal, écran et bips si disponibles.':'', soundResult==='heard'?'Continuer avec Antoine':soundResult==='unavailable'?'Continuer sans voix':'Attendre le test sonore'],heart:['Préparer le Polar H10','Continuer sans Polar', $('check').checked?'Continuer sans Polar':paired.heart?'Utiliser le Polar associé':'Associer Polar H10'],cadence:['Préparer le Wahoo','Continuer sans Wahoo', $('check').checked?'Continuer sans Wahoo':paired.cadence?'Utiliser le Wahoo associé':'Associer Wahoo cadence'],connect:['Connecter les capteurs','Je suis toujours à l’arrêt, Dura éteint.','Connecter les capteurs et le GPS'],connecting:['Connexion en cours','','Connexion en cours…'],check:['Vérifier les mesures','J’ai vérifié les capteurs et les mesures disponibles.','Confirmer les mesures'],dura:['Préparer le Dura','Dura allumé pour son enregistrement indépendant, je suis toujours à l’arrêt.','Démarrer la sortie'],riding:['Roulage en cours','','En cours'],stopping:['Arrêt en cours','','Arrêt en cours…'],done:['Bilan descriptif','','Terminé'],blocked:['Roulage indisponible','','Bloqué']};
  const steps={setup:1,sound:2,heart:3,cadence:4,connect:5,connecting:5,check:6,dura:7};$('setupProgress').hidden=!steps[phase];if(steps[phase]){$('stepProgress').value=steps[phase];$('stepText').textContent='Étape '+steps[phase]+' sur 7';}
  const [h,c,b]=instructions[phase];$('heading').textContent=h;$('checkText').textContent=c;$('go').textContent=b;
- $('instruction').textContent=phase==='riding'?'Ne manipule pas le téléphone en roulant. Arrête-toi avant de toucher l’écran.':phase==='setup'?(trainingDraft?(linked?'Parcours enregistré. Tu peux préparer tes capteurs et le guidage.':'Choisis et enregistre le parcours de cette séance, puis prépare le roulage.'):'Propose une boucle ou importe un GPX. Aucun FIT de ton historique ne sera modifié.'):phase==='sound'?'Antoine est la seule voix autorisée. Écoute le test à l’arrêt. Si ce n’est pas sa voix, ne confirme pas ; relance le test. Le guidage vocal ne sera pas disponible sans Antoine.':phase==='heart'||phase==='cadence'?'Capteurs réveillés, Dura éteint. Sélection volontaire, aucune association pendant le roulage.':phase==='dura'?'Allume le Dura maintenant. Il doit rester un enregistreur indépendant.':phase==='check'?(connectionReady()?'Les valeurs peuvent attendre une mesure réelle. Une absence reste affichée à —.':'Connexion BLE en cours. Laisse le Dura éteint.'):' ';
+ $('instruction').textContent=phase==='riding'?'Ne manipule pas le téléphone en roulant. Arrête-toi avant de toucher l’écran.':phase==='setup'?(trainingDraft?(linked?'Parcours enregistré. Tu peux préparer tes capteurs et le guidage.':'Choisis et enregistre le parcours de cette séance, puis prépare le roulage.'):'Propose une boucle ou importe un GPX. Aucun FIT de ton historique ne sera modifié.'):phase==='sound'?'Antoine est lu depuis la bibliothèque originale. Écoute le test à l’arrêt. Si ce n’est pas sa voix, ne confirme pas. Sans bibliothèque vérifiée, pas de guidage vocal.':phase==='heart'||phase==='cadence'?'Capteurs réveillés, Dura éteint. Sélection volontaire, aucune association pendant le roulage.':phase==='dura'?'Allume le Dura maintenant. Il doit rester un enregistreur indépendant.':phase==='check'?(connectionReady()?'Les valeurs peuvent attendre une mesure réelle. Une absence reste affichée à —.':'Connexion BLE en cours. Laisse le Dura éteint.'):' ';
  $('routeSetup').hidden=phase!=='setup';$('checkLabel').hidden=!c;$('go').hidden=phase==='riding';$('fullStartLabel').hidden=phase!=='dura';
  const required=['setup','sound','connect','check','dura'].includes(phase),can=['setup','sound','heart','cadence','connect','check','dura'].includes(phase);
- $('go').disabled=busy||sensorBusy||!!sensorChoice||readingFile||mapBusy||routeBusy||trainingSaving||!appScope()||!can||(required&&!$('check').checked)||(phase==='sound'&&!['heard','unavailable'].includes(soundResult))||(phase==='check'&&!connectionReady())||(phase==='setup'&&!!trainingDraft&&!linked)||(phase==='dura'&&!!trainingDraft&&(!linked||gate?.state!=='NEAR'));
+ $('go').disabled=busy||sensorBusy||!!sensorChoice||readingFile||mapBusy||routeBusy||trainingSaving||!appScope()||!can||(required&&!$('check').checked)||(phase==='setup'&&packLoading)||(phase==='sound'&&(packLoading||!['heard','unavailable'].includes(soundResult)))||(phase==='check'&&!connectionReady())||(phase==='setup'&&!!trainingDraft&&!linked)||(phase==='dura'&&!!trainingDraft&&(!linked||gate?.state!=='NEAR'));
  $('stop').disabled=!['connecting','check','dura','riding'].includes(phase);$('stop').textContent=phase==='riding'?'Terminer la sortie':'Interrompre à l’arrêt';
- $('check').disabled=busy||!appScope()||!can||(phase==='sound'&&!['heard','unavailable'].includes(soundResult));
- $('retryVoice').hidden=phase!=='sound';$('retryVoice').disabled=phase!=='sound'||soundResult==='testing'||busy||$('check').checked;
+ $('check').disabled=busy||!appScope()||!can||(phase==='setup'&&packLoading)||(phase==='sound'&&(packLoading||!['heard','unavailable'].includes(soundResult)));
+ $('voicePackPanel').hidden=!['setup','sound'].includes(phase);$('voicePackFile').disabled=packLoading||!['setup','sound'].includes(phase)||soundResult==='testing'||$('check').checked;
+ $('retryVoice').hidden=phase!=='sound';$('retryVoice').disabled=phase!=='sound'||soundResult==='testing'||packLoading||busy||$('check').checked;
  $('voiceNotRecognized').hidden=phase!=='sound'||soundResult!=='heard';$('voiceNotRecognized').disabled=phase!=='sound'||soundResult!=='heard'||$('check').checked;
  $('returnHome').hidden=['connecting','check','dura','riding','stopping'].includes(phase)||busy; $('rideImportFit').hidden=!(started&&phase==='done');
  document.body.dataset.riding=String(phase==='riding');
@@ -174,7 +177,7 @@ function prepareRejoin(){
     const req=rejoinPending.request;rejoinPending=null;
     if(phase!=='riding'||!visible()||navState?.kind!=='OFF'||!responseFresh(req,lastView,now())){rejoinFailure='Position évoluée : nouveau raccordement seulement si le GPS le permet.';return;}
     if(m.status!=='OK'||!Array.isArray(m.points)||m.points.length<2){rejoinFailure='Aucun raccordement qualifié. Arrête-toi pour vérifier la trace.';return;}
-    connector=m;connectorFollower=createFollower({parts:[m.points]},roadMap);connectorNav=null;rejoinNotice='Raccordement calculé';rejoinFailure='';routeDraw(lastView);renderNav();
+    connector=m;connectorFollower=createFollower({parts:[m.points]},roadMap);connectorNav=null;rejoinNotice={text:'Raccordement calculé',expires:now()+10000};rejoinFailure='';routeDraw(lastView);renderNav();
    }
   };
   w.onerror=()=>{if(rejoinWorker===w){w.terminate();rejoinWorker=null;rejoinReady='UNAVAILABLE';clearConnector();rejoinFailure='Calcul indisponible. Arrête-toi pour vérifier la trace.';updateRejoinPrep();}};
@@ -188,13 +191,12 @@ function recovered(n){
 function monitorRejoin(v,t){
  if(recovered(navState)){
   const was=!!(connector||incidentAnchor);
-  clearConnector();incidentAnchor=null;rejoinFailure='';rejoinAttempts=0;rejoinCooldown=0;
-  if(was)rejoinNotice='Parcours retrouvé';
+  if(was){clearConnector();incidentAnchor=null;rejoinFailure='';rejoinAttempts=0;rejoinCooldown=0;rejoinNotice={text:'Parcours retrouvé',expires:t+10000}}
   return;
  }
  if(connector){
   connectorNav=connectorFollower?.observe(v)??null;
-  if(connectorNav?.kind==='OFF'){clearConnector();rejoinFailure='Écart du raccordement. Vérifie la trace à l’arrêt.';rejoinCooldown=t+15000;}
+  if(connectorNav?.kind==='OFF'){clearConnector();rejoinNotice={text:'Attention, écart du raccordement',expires:t+10000};rejoinFailure='Écart du raccordement. Vérifie la trace à l’arrêt.';rejoinCooldown=t+15000;}
   return;
  }
  if(navState?.kind!=='OFF')return;
@@ -207,8 +209,8 @@ function monitorRejoin(v,t){
  catch{rejoinPending=null;rejoinFailure='Calcul indisponible.';}
 }
 function takeNavAnnouncement(){
- if(rejoinNotice){const msg=rejoinNotice;rejoinNotice=null;return msg;}
- if(connector){const msg=connectorFollower?.takeAnnouncement();return msg?.startsWith('Sur le tracé')?msg.replace('Sur le tracé','Raccordement'):msg?.startsWith('Attention')?'Attention, écart du raccordement':null;}
+ if(rejoinNotice){const msg=rejoinNotice;rejoinNotice=null;if(now()<=msg.expires&&(msg.text==='Parcours retrouvé'?recovered(navState):msg.text==='Raccordement calculé'?!!connector:navState?.kind==='OFF'))return msg.text;}
+ if(connector){const msg=connectorFollower?.takeAnnouncement();return msg?.startsWith('Attention')?'Attention, écart du raccordement':resolveClip(msg,'navigation')?msg:null;}
  if(incidentAnchor&&navState?.kind==='ON'&&!recovered(navState))return null;
  return follower?.takeAnnouncement()??null;
 }
@@ -377,15 +379,15 @@ $('mapFullscreen').addEventListener('click',toggleFullscreen);
 window.addEventListener('resize',()=>{if(expansion.active()){gestures.cancel();repaintMap()}});
 if(typeof ResizeObserver==='function'){const observer=new ResizeObserver(()=>{if(expansion.active())repaintMap()});observer.observe($('map'));observer.observe($('mapBottom'));}
 
-function voiceLabel(){const v=audio.voice();return isAntoine(v)?String(v.name)+' · voix française locale':'Antoine indisponible ou désactivé · aucune autre voix';}
+function voiceLabel(){return isAntoine(audio.voice())?'Antoine · 152 enregistrements originaux vérifiés':'Bibliothèque Antoine indisponible ou voix désactivée';}
 function hasWorkoutVoice(){return !!(trainingDraft&&trainingSaved&&workoutMarkers(trainingDraft.blocks,trainingDraft.session.type).length);}
 function pumpRideAudio(view,t){
  workoutAudio.observe(view,t,{visible:visible()});
  // A confirmed navigation manoeuvre may interrupt a lower-priority message.
  // A phase not yet played can wait briefly but is never replayed after its window.
- if(follower&&audio.ready()&&audio.voice()&&audio.owner()!=='navigation'){
+ if(follower&&view?.gpsObserved&&Number.isFinite(view.speedKmh)&&view.speedKmh>=5&&audio.ready()&&audio.voice()&&audio.owner()!=='navigation'){
   const message=takeNavAnnouncement();
-  if(message){if(audio.busy())audio.stop();audio.speak(message,()=>{},false,'navigation');}
+  if(message&&resolveClip(message,'navigation')){if(audio.busy())audio.stop();audio.speak(message,()=>{},false,'navigation');}
  }
  workoutAudio.pump(t,{ready:audio.ready(),busy:audio.busy(),visible:visible()});
  hydration.pump(t,{voiceReady:audio.ready(),priorityBusy:audio.busy()&&audio.owner()!=='hydration',visible:visible()});
@@ -413,7 +415,7 @@ function renderTraining(v){
  $('fullTrainingTarget').textContent=p.hr?'FC prévue '+$('rideTrainingHR').textContent:'Aucune cible de phase';
  $('rideTrainingInstruction').textContent=presentation.instruction;
  $('fullTrainingInstruction').textContent=presentation.short??presentation.instruction;
- for(const id of ['rideTrainingStatus','fullTrainingStatus'])$(id).textContent=presentation.status+(hasWorkoutVoice()?' · '+(isAntoine(audio.voice())?'Voix Antoine':'Bip seul (Antoine absent ou désactivé)'):'');
+ for(const id of ['rideTrainingStatus','fullTrainingStatus'])$(id).textContent=presentation.status+(hasWorkoutVoice()?' · '+('Fractionné / efforts : bips et écran · voix spécifiques à enregistrer'):'');
  for(const id of ['rideTraining','fullTraining'])$(id).dataset.phaseKind=presentation.kind;
  $('rideTrainingFoot').textContent='Temps roulant observé ; arrêts et lacunes GPS exclus. '+(p.state==='COMPLETE'?'Ne cherche pas à rattraper un écart.':'Repères de séance, sans correction automatique.');
 }
@@ -434,7 +436,7 @@ function tick(){
  try{
   const {event,course}=source.readWithHeading();current={event,course};const t=now();
   if(!stationarity.observe(event.gps,t)){source.cancelRecovery();if(sensorChoice&&!sensorBusy)closeSensorPanel();}
-  if(phase==='riding'){model.accept(event,course,t);lastView=model.display(t);navState=follower?.observe(lastView)??null;monitorRejoin(lastView,t);render(lastView);const g=event.gps;hydration.observe(g.status==='OBSERVED'?{t:g.timestamp,lat:g.lat,lon:g.lon,accuracy:g.accuracyM,speed:g.speedMps}:null,t);pumpRideAudio(lastView,t);const h=hydration.summary();$('soundState').textContent=isAntoine(audio.voice())?'Voix Antoine sélectionnée':'Voix Antoine indisponible ou désactivée · guidage visuel et bips';$('hydrationState').textContent=audio.ready()?'Hydratation : '+Math.floor(h.rollingMs/60000)+' min de roulage qualifié · '+h.requests+' rappel(s)':'Hydratation : son indisponible';}
+  if(phase==='riding'){model.accept(event,course,t);lastView=model.display(t);navState=follower?.observe(lastView)??null;monitorRejoin(lastView,t);render(lastView);const g=event.gps;hydration.observe(g.status==='OBSERVED'?{t:g.timestamp,lat:g.lat,lon:g.lon,accuracy:g.accuracyM,speed:g.speedMps}:null,t);pumpRideAudio(lastView,t);const h=hydration.summary();$('soundState').textContent=isAntoine(audio.voice())?'Antoine : enregistrements d’origine · navigation et hydratation':'Antoine indisponible ou désactivé · guidage visuel et bips';$('hydrationState').textContent=audio.ready()?'Hydratation : '+Math.floor(h.rollingMs/60000)+' min de roulage qualifié · '+h.requests+' rappel(s)':'Hydratation : son indisponible';}
   else{const tmp=createRideView();tmp.start(event.at);tmp.accept(event,course,t);const v=tmp.display(t);render({...v,elapsedMs:null});update()}
  }catch{stationarity.clear();source.cancelRecovery();closeSensorPanel();if(started&&!stopped){workoutAudio.gap();hydration.gap();model.gap();follower?.reset();clearConnector();incidentAnchor=null;navState=null;lastView=model.display(now());render(lastView)}else render(null)}
 }
@@ -448,7 +450,7 @@ async function stop(why='Arrêt demandé à l’arrêt.'){
  catch{transition('blocked');status('Arrêt non confirmé. Ne relance pas le banc.')}
 }
 async function runSoundTest(){
- if(phase!=='sound'||soundResult==='testing'||!visible())return;
+ if(phase!=='sound'||soundResult==='testing'||packLoading||!visible())return;
  const attempt=++soundEpoch;soundResult='testing';testedVoiceKey=null;$('check').checked=false;audio.enableVoice(true);update();
  const armed=await audio.arm();if(phase!=='sound'||!visible()||soundResult!=='testing'||soundEpoch!==attempt)return;
  $('soundState').textContent=armed?'Test du bip et de la voix · '+voiceLabel():'Son indisponible sur cet appareil';
@@ -456,10 +458,10 @@ async function runSoundTest(){
   if(phase!=='sound'||soundResult!=='testing'||soundEpoch!==attempt)return;
   testedVoiceKey=outcome==='ended'&&!meta?.beepOnly&&meta?.voiceKey&&meta.voiceKey===voiceKey(audio.voice())?meta.voiceKey:null;
   soundResult=testedVoiceKey?'heard':'unavailable';
-  $('soundState').textContent=soundResult==='heard'?'Voix sélectionnée : '+meta.voiceName+' · confirme uniquement si tu as reconnu Antoine.':'Antoine non confirmé. Aucune autre voix ne sera utilisée ; navigation visuelle, rappels sonores si le bip fonctionne.';
+  $('soundState').textContent=soundResult==='heard'?'Enregistrement original : '+meta.voiceName+' · confirme uniquement si tu as reconnu Antoine.':'Antoine non confirmé. Aucune autre voix ne sera utilisée ; navigation visuelle, rappels sonores si le bip fonctionne.';
   $('check').checked=false;update();
  }
- if(!armed||!audio.speak('Hydratation. Attention, début du fractionné. Fin du fractionné.',finish,true,'test'))finish('error');
+ if(!armed||!audio.speak('Hydratation',finish,true,'test'))finish('error');
 }
 $('retryVoice').addEventListener('click',()=>void runSoundTest());
 $('voiceNotRecognized').addEventListener('click',()=>{if(phase==='sound'&&soundResult==='heard'){soundResult='unavailable';audio.enableVoice(false);$('check').checked=false;$('soundState').textContent='Antoine non reconnu : voix désactivée. Relance le test ou continue sans voix.';update();}});
@@ -668,7 +670,20 @@ $('gpx').addEventListener('change',async()=>{
 $('gpsRetry').addEventListener('click',()=>{if(previewPhase()&&appScope()&&visible())preview.retry()});$('mapMode').addEventListener('click',()=>{if(previewPhase()&&trace){showWholeTrace=!showWholeTrace;overviewZoom=null;if(!showWholeTrace)cyclistZoom.recenter();gestures.cancel();routeDraw(null)}});$('prepareMap').addEventListener('click',()=>void loadMap(true));$('items').addEventListener('change',()=>{selectTrace();update()});$('importSafety').addEventListener('change',update);$('zoomIn').addEventListener('click',()=>zoomStep(1/1.6));$('zoomOut').addEventListener('click',()=>zoomStep(1.6));$('zoomReset').addEventListener('click',resetMapZoom);$('check').addEventListener('change',update);$('go').addEventListener('click',go);$('stop').addEventListener('click',()=>{void stop()});
 for(const [kind,[id]] of Object.entries(sensorKinds))$(id).addEventListener('click',()=>openSensorPanel(kind));
 $('sensorConfirm').addEventListener('change',renderSensors);$('sensorConnect').addEventListener('click',()=>void connectIcon());$('sensorCancel').addEventListener('click',()=>{if(!sensorBusy){closeSensorPanel();update()}});
-globalThis.speechSynthesis?.addEventListener?.('voiceschanged',()=>{if(phase==='sound'&&soundResult!=='testing'&&!audio.busy()){if(soundResult==='heard'&&voiceKey(audio.voice())!==testedVoiceKey){soundResult='unavailable';$('check').checked=false;update()}$('soundState').textContent='Voix du téléphone · '+voiceLabel()+' · relance le test à l’arrêt.';}});
+async function prepareAntoine(){
+ try{const found=await findAntoine(verifyPack);if(found&&audio.installLibrary(found.pack))$('voicePackStatus').textContent='152 annonces originales vérifiées · '+found.source+'.';else $('voicePackStatus').textContent='Bibliothèque absente. Importe le fichier Antoine déjà téléchargé (une seule fois).';}
+ catch{$('voicePackStatus').textContent='Bibliothèque Antoine non disponible. Importe le fichier original.';}
+ finally{packLoading=false;update();}
+}
+$('voicePackFile').addEventListener('change',async()=>{
+ const file=$('voicePackFile').files?.[0];$('voicePackFile').value='';
+ if(!file||packLoading||!['setup','sound'].includes(phase)||soundResult==='testing'||!visible())return;
+ packLoading=true;$('check').checked=false;update();
+ try{if(file.size!==PACK_BYTES)throw Error('Taille non conforme');const pack=await saveAntoine(await file.arrayBuffer(),verifyPack);if(!audio.installLibrary(pack))throw Error('Lecteur occupé');if(phase==='sound'){soundResult='unavailable';testedVoiceKey=null;$('soundState').textContent='Bibliothèque vérifiée : relance le test Antoine.';}$('voicePackStatus').textContent='152 annonces originales vérifiées et enregistrées localement.';}
+ catch{$('voicePackStatus').textContent='Fichier refusé ou stockage indisponible. La bibliothèque précédente n’a pas été supprimée.';}
+ finally{packLoading=false;update();}
+});
+if(appScope())void prepareAntoine();else packLoading=false;
 document.addEventListener('visibilitychange',()=>{if(!visible()){if(phase==='sound'&&soundResult==='testing'){soundEpoch++;soundResult='unavailable';testedVoiceKey=null;audio.stop('test');$('soundState').textContent='Test interrompu : relance-le à l’arrêt.';$('check').checked=false;update()}workoutAudio.gap();if(expansion.active())expansion.close();stationarity.clear();source.cancelRecovery();if(!sensorBusy)closeSensorPanel();renderSensors();gestures.cancel();if(routeBusy)finishLoops('Calcul interrompu : écran masqué.')}if(previewPhase()){if(!visible())stopPreview();else startPreview();}else if(!visible()&&['connecting','check','dura','riding'].includes(phase))void stop('Écran masqué : interruption de sécurité.')});
 window.addEventListener('pagehide',()=>{closeRejoin();if(routeBusy)finishLoops('Calcul interrompu.');gestures.cancel();if(mapPaint!==null)cancelAnimationFrame(mapPaint);mapPaint=null;stopPreview();if(['connecting','check','dura','riding'].includes(phase)){workoutAudio.end();hydration.end();audio.stop();wake.close();void source.stop()}});
 if(!appScope()){busy=false;transition('blocked');status('Adresse non autorisée. Aucune acquisition.')}else{try{trainingDraft=takeDraft();if(trainingDraft)showTrainingContext()}catch{trainingDraft=null;status('Séance non transférée. Reviens au coach.')}update();render(null);startPreview();pairing.load().finally(()=>{busy=false;update();void loadMap(false)})}

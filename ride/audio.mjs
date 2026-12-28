@@ -1,38 +1,34 @@
-// Local sound only. The explicit test button unlocks Web Audio.
-// Only the exposed local French Antoine voice is allowed; never substitute another voice.
-const french=v=>v?.localService===true&&['fr-fr','fr'].includes(String(v.lang??'').toLowerCase().replace('_','-'));
-export const isAntoine=v=>french(v)&&/\bantoine\b/i.test(String(v.name??''));
-export const voiceKey=v=>isAntoine(v)?JSON.stringify([String(v.voiceURI??''),String(v.name),String(v.lang).toLowerCase()]):null;
-export function selectFrenchVoice(voices){
- const all=Array.from(voices??[]).filter(french),exact=v=>String(v.lang).toLowerCase().replace('_','-')==='fr-fr';
- return all.find(v=>isAntoine(v)&&exact(v)&&/^antoine$/i.test(String(v.name).trim()))??all.find(v=>isAntoine(v)&&exact(v))??all.find(isAntoine)??null;
-}
-export function createLocalAudio({Audio=globalThis.AudioContext??globalThis.webkitAudioContext,synth=globalThis.speechSynthesis,Utterance=globalThis.SpeechSynthesisUtterance,timers=globalThis}={}){
- let context=null,job=null,voiceEnabled=true,pinned=null;
- const voice=()=>{if(!voiceEnabled)return null;const voices=synth?.getVoices?.()??[];return pinned===null?selectFrenchVoice(voices):Array.from(voices).find(v=>voiceKey(v)===pinned)??null};
+// RC44: authentic original pre-recorded Antoine pack only. No speech synthesis or network.
+import {authentic,clipBytes,resolveClip} from './antoine-pack.mjs';
+export const isAntoine=v=>authentic(v);
+export const voiceKey=v=>authentic(v)?v.hash:null;
+export function createLocalAudio({Audio=globalThis.AudioContext??globalThis.webkitAudioContext,timers=globalThis}={}){
+ let context=null,job=null,pack=null,voiceEnabled=true,pinned=null;
+ const voice=()=>voiceEnabled&&authentic(pack)&&(pinned===null||pinned===pack.hash)?pack:null;
+ const installLibrary=value=>{if(!authentic(value)||job||pinned)return false;pack=value;return true};
  const enableVoice=enabled=>{voiceEnabled=enabled===true;pinned=null;if(!voiceEnabled&&job?.speaking)stop()};
- const pinVoice=key=>{if(typeof key!=='string'||voiceKey(voice())!==key)return false;pinned=key;return true};
+ const pinVoice=key=>{if(!key||voiceKey(voice())!==key)return false;pinned=key;return true};
  function ready(){return context?.state==='running'}
- async function arm(){try{context??=new Audio();await context.resume();voice();return ready()}catch{return false}}
- function clear(current){if(current.timer!==null)timers.clearTimeout(current.timer);if(current.watchdog!==null)timers.clearTimeout(current.watchdog)}
- function stop(owner=null){if(!job||owner!==null&&job.owner!==owner)return false;const old=job;job=null;clear(old);try{old.osc?.stop()}catch{}try{if(old.speaking)synth?.cancel()}catch{}old.finish('cancelled',{voiceName:old.voiceName,voiceKey:old.voiceKey,beepOnly:old.beepOnly});return true}
+ async function arm(){try{context??=new Audio();await context.resume();return ready()}catch{return false}}
+ function clear(j){if(j.timer!=null)timers.clearTimeout(j.timer);if(j.watchdog!=null)timers.clearTimeout(j.watchdog)}
+ function stop(owner=null){if(!job||owner!==null&&owner!==job.owner)return false;const j=job;job=null;clear(j);for(const n of j.nodes)try{n.stop()}catch{}j.done('cancelled',{voiceName:j.voiceName,voiceKey:j.voiceKey,beepOnly:j.beepOnly});return true}
  function speak(text,done=()=>{},allowBeepOnly=false,owner='general'){
-  if(!ready()||job||!allowBeepOnly&&!voice())return false;
-  const current={finish:done,timer:null,watchdog:null,osc:null,speaking:false,owner,voiceName:null,voiceKey:null,beepOnly:false};job=current;
-  const end=(result)=>{if(job!==current)return;job=null;clear(current);done(result,{voiceName:current.voiceName,voiceKey:current.voiceKey,beepOnly:current.beepOnly})};
+  const v=voice(),id=v?resolveClip(text,owner):null;if(!ready()||job||!allowBeepOnly&&!id)return false;
+  const j={done,owner,nodes:[],timer:null,watchdog:null,speaking:false,voiceName:null,voiceKey:null,beepOnly:false};job=j;
+  const end=result=>{if(job!==j)return;job=null;clear(j);done(result,{voiceName:j.voiceName,voiceKey:j.voiceKey,beepOnly:j.beepOnly,clipId:id})};
+  function tone(freq,t,d){const o=context.createOscillator(),g=context.createGain();j.nodes.push(o);o.type='sine';o.frequency.value=freq;g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.14,t+.025);g.gain.linearRampToValueAtTime(0,t+d-.01);o.connect(g);g.connect(context.destination);o.start(t);o.stop(t+d)}
   try{
-   const osc=context.createOscillator(),gain=context.createGain(),t=context.currentTime;current.osc=osc;
-   osc.type='sine';osc.frequency.value=880;gain.gain.setValueAtTime(0,t);gain.gain.linearRampToValueAtTime(.14,t+.025);gain.gain.linearRampToValueAtTime(0,t+.21);osc.connect(gain);gain.connect(context.destination);osc.start(t);osc.stop(t+.22);
-   current.timer=timers.setTimeout(()=>{
-    const v=voice();
-    if(!v||!Utterance||typeof synth?.speak!=='function'){current.beepOnly=true;end(allowBeepOnly?'ended':'error');return}
-    try{const u=new Utterance(text);u.voice=v;u.lang='fr-FR';u.rate=.95;current.voiceName=v.name;current.voiceKey=voiceKey(v);u.onend=()=>end('ended');u.onerror=()=>end('error');current.speaking=true;
-     current.watchdog=timers.setTimeout(()=>{if(job===current){job=null;clear(current);try{synth.cancel()}catch{}done('error',{voiceName:current.voiceName,voiceKey:current.voiceKey,beepOnly:false})}},12000);
-     synth.speak(u);
-    }catch{end('error')}
-   },300);
-   return true;
+   const t=context.currentTime;
+   // Distinct start/end bips while the genuine workout recordings are unavailable.
+   if(owner==='training'){const finish=/^Fin\b/.test(text);tone(finish?880:660,t,.12);tone(finish?660:880,t+.16,.12)}else tone(880,t,.22);
+   j.timer=timers.setTimeout(async()=>{
+    if(job!==j)return;
+    const current=voice();const bytes=id&&current===v?clipBytes(current,id):null;
+    if(!bytes){j.beepOnly=true;end(allowBeepOnly?'ended':'error');return}
+    j.watchdog=timers.setTimeout(()=>{if(job===j){end('error');for(const node of j.nodes)try{node.stop()}catch{}}},12000);
+    try{const buffer=await context.decodeAudioData(bytes);if(job!==j)return;if(voice()!==v){end('cancelled');return}if(!Number.isFinite(buffer.duration)||buffer.duration<=0||buffer.duration>10)throw Error('DUREE');const src=context.createBufferSource();j.nodes.push(src);src.buffer=buffer;src.connect(context.destination);j.speaking=true;j.voiceName=v.name;j.voiceKey=v.hash;src.onended=()=>end('ended');src.start()}catch{end('error')}
+   },owner==='training'?330:300);return true;
   }catch{end('error');return false}
  }
- return {arm,enableVoice,pinVoice,play:(done)=>speak('Hydratation',done,true,'hydration'),speak,stop,ready,voice,busy:()=>!!job,owner:()=>job?.owner??null};
+ return {arm,installLibrary,enableVoice,pinVoice,play:done=>speak('Hydratation',done,true,'hydration'),speak,stop,ready,voice,busy:()=>!!job,owner:()=>job?.owner??null};
 }
