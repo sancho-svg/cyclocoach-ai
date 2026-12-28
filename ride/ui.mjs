@@ -7,7 +7,8 @@ import {createMapExpansion,mapCanvasSize} from './map-fullscreen.mjs';
 import {qualifiedRequest,responseFresh} from './rejoin-engine.mjs';
 import {trainingProgress,departureGate,phasePresentation} from './training-progress.mjs';
 import {gainFit,terrainPlot} from '../terrain-profile.mjs';
-import {importedFit,unpackImportedRoute} from '../gpx-training.mjs';
+import {routeRequest,ROUTE_REQUEST_KEY} from '../route-coach.mjs';
+import {inspectTrainingGPX,importedFit,unpackImportedRoute} from '../gpx-training.mjs';
 import {takeDraft,unpackChosenRoute} from '../training-route.mjs';
 import {saveTrainingRoute} from '../training-route-store.mjs';
 import {createBrowserObservations} from './sensor-observations.mjs';
@@ -38,7 +39,7 @@ let roadMap=null,mapBusy=false,follower=null,navState=null,previewTimer=null,sho
 let gradeProfile=null,gradeTrace=null,gradeLast=null,gradeKey='';
 let routeWorker=null,routeBusy=false,loopCandidates=[],generatedSelection=null;
 let rejoinWorker=null,rejoinReady='IDLE',rejoinPending=null,connector=null,connectorFollower=null,connectorNav=null,rejoinSeq=0,rejoinCooldown=0,rejoinAttempts=0,rejoinNotice=null,incidentAnchor=null,rejoinFailure='';
-let trainingDraft=null,trainingStarted=false,trainingSaved=false,trainingSaving=false,loopDeparture=null,importedSelection=null,importedStats=null;
+let trainingDraft=null,trainingStarted=false,trainingSaved=false,trainingSaving=false,loopDeparture=null,importedSelection=null,importedStats=null,coachRequestItem=null;
 const gpxWorkout=()=>trainingDraft?.mode==='gpx';
 const selectedTrainingRoute=()=>gpxWorkout()?(importedSelection&&trace?.parts?.[0]?.[0]?{points:[trace.parts[0][0]]}:null):generatedSelection?.generated;
 
@@ -122,6 +123,8 @@ function update(){
  document.body.dataset.riding=String(phase==='riding');
  $('prepareMap').disabled=phase!=='setup'||mapBusy||routeBusy||busy||!!roadMap;
  for(const id of ['gpx','items']){const hidden=!!trainingDraft&&(!gpxWorkout()||trainingSaved);$(id).hidden=hidden;document.querySelector('label[for='+id+']').hidden=hidden;$(id).disabled=phase!=='setup'||hidden||readingFile||routeBusy||trainingSaving||trainingSaved||busy||(id==='items'&&!parsed)}
+ const requestOK=phase==='setup'&&!trainingSaved&&!!coachRequestItem;
+ $('askRouteCoach').hidden=!requestOK;$('askRouteCoach').disabled=!requestOK||busy||readingFile||mapBusy||trainingSaving||routeBusy;
  updateLoopUI();renderSensors();updateFullscreen();updateActivityControls();
 }
 function mountMap(){
@@ -453,7 +456,7 @@ async function go(){
  }
 }
 function selectTrace(){
- generatedSelection=null;importedSelection=null;importedStats=null;$('importSafety').checked=false;$('profileTitle').textContent='Profil altimétrique du GPX';$('terrainStats').hidden=true;showWholeTrace=false;overviewZoom=null;trace=null;follower=null;navState=null;$('gpxPreview').hidden=true;$('elevation').hidden=true;const index=Number($('items').value),item=parsed?.items[index];if(item)try{generatedSelection=item.generated?item:null;const s=summary(item);trace=projectTrace(item);$('routeinfo').textContent=(item.type==='trace'?'Trace GPX':'Itinéraire géométrique non routé')+' · '+fmt(s.distanceMetres/1000,2)+' km · '+s.points+' points. Suivi du tracé original ; raccordement local si qualifié.';const e=elevationProfile(item);$('gpxPreview').hidden=false;$('gpxLow').textContent=Number.isFinite(e.low)?fmt(e.low)+' m':'—';$('gpxHigh').textContent=Number.isFinite(e.high)?fmt(e.high)+' m':'—';$('gpxCover').textContent=Number.isFinite(e.coverage)?fmt(e.coverage*100)+' %':'—';$('elevation').hidden=!drawElevation($('elevation'),e);$('gpxQualification').textContent=e.paths.length?'Altitudes présentes dans le GPX, non vérifiées. Les lacunes ne sont pas comblées. Le tracé original est conservé.':'Altitudes insuffisantes pour une courbe. Le tracé original est conservé.';}catch{$('routeinfo').textContent='Trace non exploitable par la projection actuelle.'}
+ generatedSelection=null;importedSelection=null;importedStats=null;coachRequestItem=null;$('importSafety').checked=false;$('profileTitle').textContent='Profil altimétrique du GPX';$('terrainStats').hidden=true;showWholeTrace=false;overviewZoom=null;trace=null;follower=null;navState=null;$('gpxPreview').hidden=true;$('elevation').hidden=true;const index=Number($('items').value),item=parsed?.items[index];if(item)try{generatedSelection=item.generated?item:null;const s=summary(item);trace=projectTrace(item);$('routeinfo').textContent=(item.type==='trace'?'Trace GPX':'Itinéraire géométrique non routé')+' · '+fmt(s.distanceMetres/1000,2)+' km · '+s.points+' points. Suivi du tracé original ; raccordement local si qualifié.';const e=elevationProfile(item);$('gpxPreview').hidden=false;$('gpxLow').textContent=Number.isFinite(e.low)?fmt(e.low)+' m':'—';$('gpxHigh').textContent=Number.isFinite(e.high)?fmt(e.high)+' m':'—';$('gpxCover').textContent=Number.isFinite(e.coverage)?fmt(e.coverage*100)+' %':'—';$('elevation').hidden=!drawElevation($('elevation'),e);$('gpxQualification').textContent=e.paths.length?'Altitudes présentes dans le GPX, non vérifiées. Les lacunes ne sont pas comblées. Le tracé original est conservé.':'Altitudes insuffisantes pour une courbe. Le tracé original est conservé.';}catch{$('routeinfo').textContent='Trace non exploitable par la projection actuelle.'}
  if(generatedSelection){
   showWholeTrace=true;const r=generatedSelection.generated;$('routeinfo').textContent=loopDescription(r)+' · départ sur la route à '+fmt(r.startOffsetM)+' m du GPS lors du calcul. Raccordement possible en cours de roulage, si qualifié.';
   $('profileTitle').textContent='Profil altimétrique estimé · IGN';
@@ -465,6 +468,7 @@ function selectTrace(){
    $('gpxQualification').textContent='Terrain IGN, pas la hauteur réelle de la chaussée. D+ sur les portions renseignées (pas de 50 m) et pentes moyennes sur 100 m. Les lacunes sont laissées vides ; aucune valeur de pente en temps réel n’en est déduite.';
   }else{$('gpxQualification').textContent='Modèle de terrain indisponible. Recalcule avec une connexion pour préparer l’altitude locale.';}
  }
+ if(trace&&item&&!generatedSelection)try{inspectTrainingGPX(item);coachRequestItem=item}catch{}
  if(gpxWorkout()&&trace&&item&&!generatedSelection){
   try{importedStats=importedFit(item,trainingDraft);importedSelection=item;showWholeTrace=true;}catch(e){$('importFit').textContent=String(e?.message??e);}
  }
@@ -506,6 +510,7 @@ function showTrainingContext(){
  const list=$('trainingPhases');list.innerHTML=sessionChartHTML(sessionTimeline(d.blocks));for(const b of d.blocks){const p=document.createElement('p');p.textContent=b.name+' · '+phaseDuration(b)+' · '+formatRange(b.hr)+' bpm. '+b.instruction;list.appendChild(p)}
  $('loopDistanceLabel').textContent='Distance prescrite : '+formatRange(d.range)+' km';$('loopDistance').value=String((d.range[0]+d.range[1])/2);$('loopDistance').hidden=true;
  $('generateLoops').textContent='Rechercher les boucles de cette séance';$('downloadLoop').textContent='Télécharger le GPX sélectionné';
+ if(d.preparedRoute&&!d.saved){const item=unpackImportedRoute(d.preparedRoute).item;showLoopItem(item);$('trainingSaved').textContent='Parcours préparé par le coach : vérifie-le puis enregistre la prescription.';}
  if(d.saved){trainingSaved=true;$('trainingSaved').textContent='Prescription et parcours déjà enregistrés. Le tracé d’origine est conservé ; vérifie les conditions le jour du départ.';$('saveTrainingRoute').hidden=true;$('generateLoops').hidden=true;const item=gpxWorkout()?unpackImportedRoute(s.chosenRoute).item:loopItem(unpackChosenRoute(s.chosenRoute),0);showLoopItem(item);}
 }
 function departureStillNear(){const p=preview.snapshot().position;return !!(loopDeparture&&p&&Math.hypot(p[0]-loopDeparture[0],p[1]-loopDeparture[1])<=100)}
@@ -616,8 +621,13 @@ function downloadLoop(){
 $('loopDistance').addEventListener('input',()=>{if(!routeBusy){$('loopStatus').dataset.result='0';updateLoopUI()}});
 $('reviewTraining').addEventListener('click',()=>{if(!$('reviewTraining').hidden&&visible())$('trainingConfirm').scrollIntoView({block:'center'})});$('saveTrainingRoute').addEventListener('click',()=>void saveSelectedTraining());$('generateLoops').addEventListener('click',requestLoops);$('useLoop').addEventListener('click',useLoop);$('cancelLoops').addEventListener('click',()=>finishLoops('Calcul interrompu.'));$('downloadLoop').addEventListener('click',downloadLoop);
 
+$('askRouteCoach').addEventListener('click',()=>{
+ if($('askRouteCoach').disabled||!visible()||!coachRequestItem)return;
+ try{sessionStorage.setItem(ROUTE_REQUEST_KEY,JSON.stringify(routeRequest(coachRequestItem)));location.href='../index.html';}
+ catch(e){$('routeinfo').textContent='Demande non transférée : '+String(e?.message??e);}
+});
 $('gpx').addEventListener('change',async()=>{
- if(phase!=='setup'||trainingDraft&&!gpxWorkout()||readingFile||routeBusy||trainingSaved||trainingSaving)return;generatedSelection=null;importedSelection=null;importedStats=null;$('importSafety').checked=false;const f=$('gpx').files[0];readingFile=true;update();parsed=null;showWholeTrace=false;overviewZoom=null;trace=null;follower=null;navState=null;renderNav();$('gpxPreview').hidden=true;$('elevation').hidden=true;$('items').replaceChildren();try{if(!f||f.size>MAX_BYTES)throw Error('GPX');parsed=parseGPX(new Uint8Array(await f.arrayBuffer()));for(const [i,item] of parsed.items.entries()){const o=document.createElement('option');o.value=String(i);o.textContent=item.name||'Trace '+(i+1);$('items').appendChild(o)}selectTrace()}catch{$('routeinfo').textContent='GPX invalide ou non pris en charge.';routeDraw(null)}finally{readingFile=false;update();renderTrainingChoices();if(gpxWorkout())$('trainingSaved').textContent=importedSelection?'Vérifie le tracé puis enregistre la séance et son parcours.':'Aucun parcours associé.';}
+ if(phase!=='setup'||trainingDraft&&!gpxWorkout()||readingFile||routeBusy||trainingSaved||trainingSaving)return;generatedSelection=null;importedSelection=null;importedStats=null;coachRequestItem=null;$('importSafety').checked=false;const f=$('gpx').files[0];readingFile=true;update();parsed=null;showWholeTrace=false;overviewZoom=null;trace=null;follower=null;navState=null;renderNav();$('gpxPreview').hidden=true;$('elevation').hidden=true;$('items').replaceChildren();try{if(!f||f.size>MAX_BYTES)throw Error('GPX');parsed=parseGPX(new Uint8Array(await f.arrayBuffer()));for(const [i,item] of parsed.items.entries()){const o=document.createElement('option');o.value=String(i);o.textContent=item.name||'Trace '+(i+1);$('items').appendChild(o)}selectTrace()}catch{$('routeinfo').textContent='GPX invalide ou non pris en charge.';routeDraw(null)}finally{readingFile=false;update();renderTrainingChoices();if(gpxWorkout())$('trainingSaved').textContent=importedSelection?'Vérifie le tracé puis enregistre la séance et son parcours.':'Aucun parcours associé.';}
 });
 $('gpsRetry').addEventListener('click',()=>{if(previewPhase()&&appScope()&&visible())preview.retry()});$('mapMode').addEventListener('click',()=>{if(previewPhase()&&trace){showWholeTrace=!showWholeTrace;overviewZoom=null;if(!showWholeTrace)cyclistZoom.recenter();gestures.cancel();routeDraw(null)}});$('prepareMap').addEventListener('click',()=>void loadMap(true));$('items').addEventListener('change',()=>{selectTrace();update()});$('importSafety').addEventListener('change',update);$('zoomIn').addEventListener('click',()=>zoomStep(1/1.6));$('zoomOut').addEventListener('click',()=>zoomStep(1.6));$('zoomReset').addEventListener('click',resetMapZoom);$('check').addEventListener('change',update);$('go').addEventListener('click',go);$('stop').addEventListener('click',()=>{void stop()});
 for(const [kind,[id]] of Object.entries(sensorKinds))$(id).addEventListener('click',()=>openSensorPanel(kind));

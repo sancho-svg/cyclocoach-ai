@@ -27,6 +27,11 @@ export function checkDraft(d,now=Date.now(),{checkAge=true}={}){
  const s=d?.session,gpx=d?.mode==='gpx';
  if(d?.version!==1||!finite(d.issued)||checkAge&&(now<d.issued-1000||now-d.issued>2*3600000)||!s||!types.includes(s.type)||!dateOK(s.day)||!finite(Date.parse(s.created))||!Number.isInteger(s.minutes)||s.minutes<1||s.minutes>600||!interval(s.km,1000)||s.gain!==null&&!interval(s.gain,30000)||!interval(s.hr,220)||(d.mode!==undefined&&!['gpx','loop'].includes(d.mode))||!interval(d.range,gpx?1000:100)||d.range[0]!== (gpx?s.km[0]:Math.max(10,s.km[0]))||d.range[1]!== (gpx?s.km[1]:Math.min(100,s.km[1]))||(!gpx&&d.range[0]<10))throw Error('Séance non qualifiée.');
  validateRoutePhases(d.blocks,s.minutes);
+ if(d.preparedRoute!==undefined){
+  if(!gpx||d.saved)throw Error('Transfert GPX incompatible.');
+  const r=unpackImportedRoute(d.preparedRoute).route;
+  if(r.distanceM<d.range[0]*1000||r.distanceM>d.range[1]*1000)throw Error('GPX hors prescription.');
+ }
  if(d.saved){const r=validateChosenRoute(s.chosenRoute);if((r.source===GPX_SOURCE)!==gpx||r.distanceM<d.range[0]*1000||r.distanceM>d.range[1]*1000)throw Error('Parcours hors prescription.');}
  return d;
 }
