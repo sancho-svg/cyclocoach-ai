@@ -18,7 +18,7 @@ import {parseGPX,MAX_BYTES,summary} from './vendor/coach-route-weather/legacy/gp
 import {createRideView,projectTrace,traceFrame} from './model.mjs';
 import {createPairing,OneShotChannel} from './one-shot.mjs';
 import {createLocalAudio,isAntoine,voiceKey} from './audio.mjs';
-import {verifyPack,PACK_BYTES,resolveClip} from './antoine-pack.mjs';
+import {verifyPack,PACK_BYTES,FULL_PACK_BYTES,resolveClip} from './antoine-pack.mjs';
 import {findAntoine,saveAntoine} from './antoine-store.mjs';
 import {createWorkoutAnnouncer,workoutMarkers} from './workout-announcer.mjs';
 import {elevationProfile,drawElevation} from './profile.mjs';
@@ -118,7 +118,7 @@ function update(){
  const instructions={setup:['Préparer le roulage','Je suis à l’arrêt, Dura éteint.','Tester le son'],sound:['Vérifier la voix Antoine',soundResult==='heard'?'J’ai entendu et reconnu Antoine.':soundResult==='unavailable'?'Je comprends : pas de guidage vocal, écran et bips si disponibles.':'', soundResult==='heard'?'Continuer avec Antoine':soundResult==='unavailable'?'Continuer sans voix':'Attendre le test sonore'],heart:['Préparer le Polar H10','Continuer sans Polar', $('check').checked?'Continuer sans Polar':paired.heart?'Utiliser le Polar associé':'Associer Polar H10'],cadence:['Préparer le Wahoo','Continuer sans Wahoo', $('check').checked?'Continuer sans Wahoo':paired.cadence?'Utiliser le Wahoo associé':'Associer Wahoo cadence'],connect:['Connecter les capteurs','Je suis toujours à l’arrêt, Dura éteint.','Connecter les capteurs et le GPS'],connecting:['Connexion en cours','','Connexion en cours…'],check:['Vérifier les mesures','J’ai vérifié les capteurs et les mesures disponibles.','Confirmer les mesures'],dura:['Préparer le Dura','Dura allumé pour son enregistrement indépendant, je suis toujours à l’arrêt.','Démarrer la sortie'],riding:['Roulage en cours','','En cours'],stopping:['Arrêt en cours','','Arrêt en cours…'],done:['Bilan descriptif','','Terminé'],blocked:['Roulage indisponible','','Bloqué']};
  const steps={setup:1,sound:2,heart:3,cadence:4,connect:5,connecting:5,check:6,dura:7};$('setupProgress').hidden=!steps[phase];if(steps[phase]){$('stepProgress').value=steps[phase];$('stepText').textContent='Étape '+steps[phase]+' sur 7';}
  const [h,c,b]=instructions[phase];$('heading').textContent=h;$('checkText').textContent=c;$('go').textContent=b;
- $('instruction').textContent=phase==='riding'?'Ne manipule pas le téléphone en roulant. Arrête-toi avant de toucher l’écran.':phase==='setup'?(trainingDraft?(linked?'Parcours enregistré. Tu peux préparer tes capteurs et le guidage.':'Choisis et enregistre le parcours de cette séance, puis prépare le roulage.'):'Propose une boucle ou importe un GPX. Aucun FIT de ton historique ne sera modifié.'):phase==='sound'?'Antoine est lu depuis la bibliothèque originale. Écoute le test à l’arrêt. Si ce n’est pas sa voix, ne confirme pas. Sans bibliothèque vérifiée, pas de guidage vocal.':phase==='heart'||phase==='cadence'?'Capteurs réveillés, Dura éteint. Sélection volontaire, aucune association pendant le roulage.':phase==='dura'?'Allume le Dura maintenant. Il doit rester un enregistreur indépendant.':phase==='check'?(connectionReady()?'Les valeurs peuvent attendre une mesure réelle. Une absence reste affichée à —.':'Connexion BLE en cours. Laisse le Dura éteint.'):' ';
+ $('instruction').textContent=phase==='riding'?'Ne manipule pas le téléphone en roulant. Arrête-toi avant de toucher l’écran.':phase==='setup'?(trainingDraft?(linked?'Parcours enregistré. Tu peux préparer tes capteurs et le guidage.':'Choisis et enregistre le parcours de cette séance, puis prépare le roulage.'):'Propose une boucle ou importe un GPX. Aucun FIT de ton historique ne sera modifié.'):phase==='sound'?'Antoine est lu depuis la bibliothèque préenregistrée. Écoute le test à l’arrêt. Si ce n’est pas sa voix, ne confirme pas. Sans bibliothèque vérifiée, pas de guidage vocal.':phase==='heart'||phase==='cadence'?'Capteurs réveillés, Dura éteint. Sélection volontaire, aucune association pendant le roulage.':phase==='dura'?'Allume le Dura maintenant. Il doit rester un enregistreur indépendant.':phase==='check'?(connectionReady()?'Les valeurs peuvent attendre une mesure réelle. Une absence reste affichée à —.':'Connexion BLE en cours. Laisse le Dura éteint.'):' ';
  $('routeSetup').hidden=phase!=='setup';$('checkLabel').hidden=!c;$('go').hidden=phase==='riding';$('fullStartLabel').hidden=phase!=='dura';
  const required=['setup','sound','connect','check','dura'].includes(phase),can=['setup','sound','heart','cadence','connect','check','dura'].includes(phase);
  $('go').disabled=busy||sensorBusy||!!sensorChoice||readingFile||mapBusy||routeBusy||trainingSaving||!appScope()||!can||(required&&!$('check').checked)||(phase==='setup'&&packLoading)||(phase==='sound'&&(packLoading||!['heard','unavailable'].includes(soundResult)))||(phase==='check'&&!connectionReady())||(phase==='setup'&&!!trainingDraft&&!linked)||(phase==='dura'&&!!trainingDraft&&(!linked||gate?.state!=='NEAR'));
@@ -379,7 +379,7 @@ $('mapFullscreen').addEventListener('click',toggleFullscreen);
 window.addEventListener('resize',()=>{if(expansion.active()){gestures.cancel();repaintMap()}});
 if(typeof ResizeObserver==='function'){const observer=new ResizeObserver(()=>{if(expansion.active())repaintMap()});observer.observe($('map'));observer.observe($('mapBottom'));}
 
-function voiceLabel(){return isAntoine(audio.voice())?'Antoine · 152 enregistrements originaux vérifiés':'Bibliothèque Antoine indisponible ou voix désactivée';}
+function voiceLabel(){const v=audio.voice();return isAntoine(v)?'Antoine · '+v.count+' enregistrements vérifiés'+(v.workouts?' (fractionnés inclus)':' (fractionnés : bips uniquement)'):'Bibliothèque Antoine indisponible ou voix désactivée';}
 function hasWorkoutVoice(){return !!(trainingDraft&&trainingSaved&&workoutMarkers(trainingDraft.blocks,trainingDraft.session.type).length);}
 function pumpRideAudio(view,t){
  workoutAudio.observe(view,t,{visible:visible()});
@@ -436,7 +436,7 @@ function tick(){
  try{
   const {event,course}=source.readWithHeading();current={event,course};const t=now();
   if(!stationarity.observe(event.gps,t)){source.cancelRecovery();if(sensorChoice&&!sensorBusy)closeSensorPanel();}
-  if(phase==='riding'){model.accept(event,course,t);lastView=model.display(t);navState=follower?.observe(lastView)??null;monitorRejoin(lastView,t);render(lastView);const g=event.gps;hydration.observe(g.status==='OBSERVED'?{t:g.timestamp,lat:g.lat,lon:g.lon,accuracy:g.accuracyM,speed:g.speedMps}:null,t);pumpRideAudio(lastView,t);const h=hydration.summary();$('soundState').textContent=isAntoine(audio.voice())?'Antoine : enregistrements d’origine · navigation et hydratation':'Antoine indisponible ou désactivé · guidage visuel et bips';$('hydrationState').textContent=audio.ready()?'Hydratation : '+Math.floor(h.rollingMs/60000)+' min de roulage qualifié · '+h.requests+' rappel(s)':'Hydratation : son indisponible';}
+  if(phase==='riding'){model.accept(event,course,t);lastView=model.display(t);navState=follower?.observe(lastView)??null;monitorRejoin(lastView,t);render(lastView);const g=event.gps;hydration.observe(g.status==='OBSERVED'?{t:g.timestamp,lat:g.lat,lon:g.lon,accuracy:g.accuracyM,speed:g.speedMps}:null,t);pumpRideAudio(lastView,t);const h=hydration.summary();$('soundState').textContent=isAntoine(audio.voice())?audio.voice().workouts?'Antoine : navigation, hydratation et fractionnés':'Antoine : navigation et hydratation · fractionnés : bips':'Antoine indisponible ou désactivé · guidage visuel et bips';$('hydrationState').textContent=audio.ready()?'Hydratation : '+Math.floor(h.rollingMs/60000)+' min de roulage qualifié · '+h.requests+' rappel(s)':'Hydratation : son indisponible';}
   else{const tmp=createRideView();tmp.start(event.at);tmp.accept(event,course,t);const v=tmp.display(t);render({...v,elapsedMs:null});update()}
  }catch{stationarity.clear();source.cancelRecovery();closeSensorPanel();if(started&&!stopped){workoutAudio.gap();hydration.gap();model.gap();follower?.reset();clearConnector();incidentAnchor=null;navState=null;lastView=model.display(now());render(lastView)}else render(null)}
 }
@@ -461,7 +461,13 @@ async function runSoundTest(){
   $('soundState').textContent=soundResult==='heard'?'Enregistrement original : '+meta.voiceName+' · confirme uniquement si tu as reconnu Antoine.':'Antoine non confirmé. Aucune autre voix ne sera utilisée ; navigation visuelle, rappels sonores si le bip fonctionne.';
   $('check').checked=false;update();
  }
- if(!armed||!audio.speak('Hydratation',finish,true,'test'))finish('error');
+ function afterHydration(outcome,meta){
+  if(outcome==='ended'&&!meta?.beepOnly&&audio.voice()?.workouts&&phase==='sound'&&soundEpoch===attempt){
+   $('soundState').textContent='Test à l’arrêt : exemple de début de fractionné.';
+   if(!audio.speak('Attention, début du fractionné.',finish,false,'test'))finish('error');
+  }else finish(outcome,meta);
+ }
+ if(!armed||!audio.speak('Hydratation',afterHydration,true,'test'))finish('error');
 }
 $('retryVoice').addEventListener('click',()=>void runSoundTest());
 $('voiceNotRecognized').addEventListener('click',()=>{if(phase==='sound'&&soundResult==='heard'){soundResult='unavailable';audio.enableVoice(false);$('check').checked=false;$('soundState').textContent='Antoine non reconnu : voix désactivée. Relance le test ou continue sans voix.';update();}});
@@ -671,15 +677,15 @@ $('gpsRetry').addEventListener('click',()=>{if(previewPhase()&&appScope()&&visib
 for(const [kind,[id]] of Object.entries(sensorKinds))$(id).addEventListener('click',()=>openSensorPanel(kind));
 $('sensorConfirm').addEventListener('change',renderSensors);$('sensorConnect').addEventListener('click',()=>void connectIcon());$('sensorCancel').addEventListener('click',()=>{if(!sensorBusy){closeSensorPanel();update()}});
 async function prepareAntoine(){
- try{const found=await findAntoine(verifyPack);if(found&&audio.installLibrary(found.pack))$('voicePackStatus').textContent='152 annonces originales vérifiées · '+found.source+'.';else $('voicePackStatus').textContent='Bibliothèque absente. Importe le fichier Antoine déjà téléchargé (une seule fois).';}
- catch{$('voicePackStatus').textContent='Bibliothèque Antoine non disponible. Importe le fichier original.';}
+ try{const found=await findAntoine(verifyPack);if(found&&audio.installLibrary(found.pack))$('voicePackStatus').textContent=found.pack.count+' annonces vérifiées · '+found.source+'. '+(found.pack.workouts?'Fractionnés inclus.':'Importe le pack 162 pour la voix des fractionnés.');else $('voicePackStatus').textContent='Bibliothèque absente. Importe le fichier Antoine 162 annonces (une seule fois).';}
+ catch{$('voicePackStatus').textContent='Bibliothèque Antoine non disponible. Importe le fichier .ccvoice.';}
  finally{packLoading=false;update();}
 }
 $('voicePackFile').addEventListener('change',async()=>{
  const file=$('voicePackFile').files?.[0];$('voicePackFile').value='';
  if(!file||packLoading||!['setup','sound'].includes(phase)||soundResult==='testing'||!visible())return;
  packLoading=true;$('check').checked=false;update();
- try{if(file.size!==PACK_BYTES)throw Error('Taille non conforme');const pack=await saveAntoine(await file.arrayBuffer(),verifyPack);if(!audio.installLibrary(pack))throw Error('Lecteur occupé');if(phase==='sound'){soundResult='unavailable';testedVoiceKey=null;$('soundState').textContent='Bibliothèque vérifiée : relance le test Antoine.';}$('voicePackStatus').textContent='152 annonces originales vérifiées et enregistrées localement.';}
+ try{if(![PACK_BYTES,FULL_PACK_BYTES].includes(file.size)||(audio.voice()?.workouts&&file.size===PACK_BYTES))throw Error('Taille non conforme ou ancienne version');const pack=await saveAntoine(await file.arrayBuffer(),verifyPack);if(!audio.installLibrary(pack))throw Error('Lecteur occupé');if(phase==='sound'){soundResult='unavailable';testedVoiceKey=null;$('soundState').textContent='Bibliothèque vérifiée : relance le test Antoine.';}$('voicePackStatus').textContent=pack.count+' annonces vérifiées et enregistrées localement. '+(pack.workouts?'Fractionnés inclus.':'Importe le pack 162 pour la voix des fractionnés.');}
  catch{$('voicePackStatus').textContent='Fichier refusé ou stockage indisponible. La bibliothèque précédente n’a pas été supprimée.';}
  finally{packLoading=false;update();}
 });

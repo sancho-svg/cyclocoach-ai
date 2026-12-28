@@ -10,10 +10,6 @@ function workType(type,name){
  if(type==='bilan de référence'&&/^référence\b/i.test(name))return 'bloc de référence';
  return null;
 }
-function spokenDuration(sec){
- const min=Math.floor(sec/60),s=sec%60;
- return [min?min+' minute'+(min>1?'s':''):'',s?s+' seconde'+(s>1?'s':''):''].filter(Boolean).join(' et ');
-}
 export function workoutMarkers(blocks,type){
  if(!trainingProgress(blocks,0))return [];
  const all=[];let start=0;
@@ -24,13 +20,14 @@ export function workoutMarkers(blocks,type){
  }
  return all.map((w,i)=>({...w,n:i+1,total:all.length}));
 }
-const caption=w=>w.kind+(w.total>1?' '+w.n+' sur '+w.total:'');
-function begin(w){return 'Attention, début du '+caption(w)+'. '+spokenDuration(w.sec)+'. '+(w.kind==='fractionné'?'Effort modéré.':w.kind==='bloc de référence'?'Allure régulière.':'Terrain adapté uniquement.')}
+// Use only the exact, pre-recorded RC45 phrases. Duration, number and individual targets remain on screen.
+function begin(w){return 'Attention, début '+(w.kind==='effort de cadence'?'de l’effort de cadence':w.kind==='passage'?'du passage':w.kind==='bloc de référence'?'du bloc de référence':'du fractionné')+'.'}
 function finish(w,blocks,p){
+ if(w.kind!=='fractionné')return 'Fin '+(w.kind==='effort de cadence'?'de l’effort de cadence':w.kind==='passage'?'du passage':'du bloc de référence')+'.';
  const next=p.state==='ACTIVE'?blocks[p.index]:null,sec=phaseSeconds(next);
- if(next&&/^récupération\b/i.test(next.name)&&sec>0)return 'Fin du '+caption(w)+'. Récupération '+spokenDuration(sec)+'.';
- if(p.state==='COMPLETE')return 'Fin du '+caption(w)+'. Séance terminée.';
- return 'Fin du '+caption(w)+'. Roule souplement.';
+ if(next&&/^récupération\b/i.test(next.name)&&sec>0)return 'Fin du fractionné. Récupération.';
+ if(p.state==='COMPLETE')return 'Fin du fractionné. Séance terminée.';
+ return 'Fin du fractionné. Roule souplement.';
 }
 export function createWorkoutAnnouncer({play,stop}={}){
  if(typeof play!=='function'||typeof stop!=='function')throw Error('AUDIO-PORT');
@@ -63,7 +60,9 @@ export function createWorkoutAnnouncer({play,stop}={}){
   const leaving=markers.find(w=>w.index===oldIndex&&oldIndex!==p.index&&elapsed>=w.end&&elapsed-w.end<=ANNOUNCE_WINDOW_MS&&!markers.some(other=>other.index>oldIndex&&other.index<p.index));
   if(!entering&&!leaving)return;
   if(active)cancel();drop();
-  const text=entering&&leaving?'Fin du '+caption(leaving)+'. '+begin(entering):entering?begin(entering):finish(leaving,blocks,p);
+  // Prescribed effort blocks are separated by recovery. If malformed adjacent work is imported,
+  // never announce recovery or easy riding while a new effort starts. Announce the current phase only.
+  const text=entering?begin(entering):finish(leaving,blocks,p);
   pending={text,index:p.index,time:now,elapsed};
  }
  function pump(now,{ready=false,busy=false,visible=false}={}){

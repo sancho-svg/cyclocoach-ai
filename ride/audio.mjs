@@ -1,11 +1,11 @@
-// RC44: authentic original pre-recorded Antoine pack only. No speech synthesis or network.
+// RC45: verified prerecorded Antoine packs only. No speech synthesis or network.
 import {authentic,clipBytes,resolveClip} from './antoine-pack.mjs';
 export const isAntoine=v=>authentic(v);
 export const voiceKey=v=>authentic(v)?v.hash:null;
 export function createLocalAudio({Audio=globalThis.AudioContext??globalThis.webkitAudioContext,timers=globalThis}={}){
  let context=null,job=null,pack=null,voiceEnabled=true,pinned=null;
  const voice=()=>voiceEnabled&&authentic(pack)&&(pinned===null||pinned===pack.hash)?pack:null;
- const installLibrary=value=>{if(!authentic(value)||job||pinned)return false;pack=value;return true};
+ const installLibrary=value=>{if(!authentic(value)||job||pinned||(pack&&pack.count>value.count))return false;pack=value;return true};
  const enableVoice=enabled=>{voiceEnabled=enabled===true;pinned=null;if(!voiceEnabled&&job?.speaking)stop()};
  const pinVoice=key=>{if(!key||voiceKey(voice())!==key)return false;pinned=key;return true};
  function ready(){return context?.state==='running'}
@@ -19,7 +19,7 @@ export function createLocalAudio({Audio=globalThis.AudioContext??globalThis.webk
   function tone(freq,t,d){const o=context.createOscillator(),g=context.createGain();j.nodes.push(o);o.type='sine';o.frequency.value=freq;g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.14,t+.025);g.gain.linearRampToValueAtTime(0,t+d-.01);o.connect(g);g.connect(context.destination);o.start(t);o.stop(t+d)}
   try{
    const t=context.currentTime;
-   // Distinct start/end bips while the genuine workout recordings are unavailable.
+   // Distinct start/end bips precede workout speech; fallback remains audible with the older pack.
    if(owner==='training'){const finish=/^Fin\b/.test(text);tone(finish?880:660,t,.12);tone(finish?660:880,t+.16,.12)}else tone(880,t,.22);
    j.timer=timers.setTimeout(async()=>{
     if(job!==j)return;
