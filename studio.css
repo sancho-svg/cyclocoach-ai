@@ -330,3 +330,5 @@
 
 /* RC38 — contrôle des zones, lisible sans ouvrir le détail. */
 .zone-review{margin:0 0 1rem;border-left:4px solid #337487}.zone-review[data-zone-state="review"],.zone-review[data-zone-state="change"]{border-left-color:#ac7226}.zone-review strong{font-size:1.12rem}.zone-review fieldset{margin:.75rem 0;padding:.6rem;min-width:0;border:1px solid #9aadb8;border-radius:10px}.zone-review input,.zone-review select{max-width:100%;box-sizing:border-box}.zone-review details{margin:.5rem 0}
+
+.home-actions .voice-launch{grid-column:1/-1;min-height:48px;padding:12px 14px;background:#fff;border:1px solid #d6e1ea;color:#172e43;text-decoration:none;box-shadow:none}.voice-launch span:last-child{font-size:22px;line-height:1}
