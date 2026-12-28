@@ -134,7 +134,7 @@ async function checkShell(){
   const c=navigator.serviceWorker?.controller;if(!c)return;
   const channel=new MessageChannel();
   const response=await new Promise(resolve=>{const timer=setTimeout(()=>{channel.port1.close();resolve(null)},1500);channel.port1.onmessage=e=>{clearTimeout(timer);channel.port1.close();resolve(e.data)};c.postMessage('CCAI-SHELL-REVISION',[channel.port2]);});
-  if(response&&typeof response.revision==='string'&&/^[a-f0-9]{64}$/.test(response.revision)&&response.resources===137)shellState='VERIFIED';
+  if(response&&typeof response.revision==='string'&&/^[a-f0-9]{64}$/.test(response.revision)&&response.resources===138)shellState='VERIFIED';
  }catch{}finally{if(phase==='dura')update()}
 }
 function update(){
@@ -478,7 +478,7 @@ function renderFieldReport(){
  $('fieldReportText').textContent=n?'Sur '+n+' lectures : GPS '+percent(q.gps)+' · FC '+percent(q.heart)+' · cadence '+percent(q.cadence)+'. '+Math.max(0,voiceCount)+' lecture(s) vocale(s) de direction ou d’effort terminée(s) côté application.':'Aucune lecture de roulage recueillie.';
  $('fieldReportDownload').disabled=!r;
 }
-$('fieldReportDownload').addEventListener('click',()=>{const r=fieldEvidence.result();if(!r||phase!=='done')return;const u=URL.createObjectURL(new Blob([JSON.stringify(r,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=u;a.download='CycloCoach-bilan-technique-RC48.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),60000);});
+$('fieldReportDownload').addEventListener('click',()=>{const r=fieldEvidence.result();if(!r||phase!=='done')return;const u=URL.createObjectURL(new Blob([JSON.stringify(r,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=u;a.download='CycloCoach-bilan-technique-RC49.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),60000);});
 async function stop(why='Arrêt demandé à l’arrêt.'){
  if(['done','blocked','stopping'].includes(phase))return;
  token++;transition('stopping');if(timer!==null)clearInterval(timer);timer=null;
