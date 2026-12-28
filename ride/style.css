@@ -280,3 +280,13 @@ section.setup,.dashboard{background:#fff;border:1px solid #dce4ee;border-radius:
 #map[data-expanded=true] .full-training .training-next:not([hidden]){display:block;color:inherit;line-height:1.15;font-size:10px}
 .ride-training[data-phase-kind=work]{border-left:4px solid #aa742a}
 @media(max-height:700px){#map[data-expanded=true] .full-training .phase-clock{font-size:26px}#map[data-expanded=true] .full-training .phase-instruction{font-size:11px}}
+
+/* RC48: factual preparation summary, outside the rolling display. */
+.preflight{background:#f7fafb;border:1px solid #d5e4e9;padding:12px;margin:12px 0;border-radius:12px;color:#213b4f}
+.preflight h3{margin:0 0 8px;font-size:17px}
+.preflight ul{list-style:none;padding:0;margin:0}
+.preflight li{display:grid;grid-template-columns:92px minmax(0,1fr);gap:8px;align-items:start;border-top:1px solid #e0eaed;padding:8px 0;font-size:13px;line-height:1.35}
+.preflight li strong{font-size:13px;color:#304e61}.preflight li[data-state=warn] span{color:#8a4c10;font-weight:650}.preflight li[data-state=ok] span{color:#176653}
+#preflightNote,.field-note{font-size:13px;line-height:1.45;color:#496675;margin:8px 0 0}
+.field-report{background:white;border:1px solid #dce4ee;border-radius:16px;margin:12px 0;padding:14px}.field-report h2{font-size:19px;margin:0 0 6px}
+.field-report button{margin-top:12px}
