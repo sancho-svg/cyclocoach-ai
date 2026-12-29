@@ -296,3 +296,14 @@ section.setup,.dashboard{background:#fff;border:1px solid #dce4ee;border-radius:
 #voicePackOptions summary{font-weight:650;font-size:14px;color:#234c54}
 #voicePackOptions[open] summary{margin-bottom:8px}
 #stepName{font-weight:650;text-align:right}
+
+/* RC56 – sensor status is independent of whether the control accepts input. */
+#map .sensor-strip .sensor-icon[data-sensor-state="associated"]{background:#e2edff;color:#204e90;border-color:#94b6e4;opacity:1}
+#map .sensor-strip .sensor-icon[data-sensor-state="connecting"]{background:#fff1d2;color:#80520e;border-color:#d6b870;opacity:1}
+#map .sensor-strip .sensor-icon[data-sensor-state="connected"],#map .sensor-strip .sensor-icon[data-sensor-state="measuring"]{background:#d9f4e4;color:#075d37;border-color:#82c3a0;opacity:1}
+#map .sensor-strip .sensor-icon[data-sensor-state="failed"]{background:#ffe5e5;color:#992c2e;border-color:#db9293;opacity:1}
+#map .sensor-strip .sensor-icon small{font-size:clamp(9px,2.4vw,11px);overflow-wrap:anywhere;white-space:normal}
+.action-hint{margin:8px 0;padding:9px 10px;border-radius:8px;font-weight:650;font-size:13px;line-height:1.35;background:#fff2d6;color:#80520e;border:1px solid #e8cf99}
+.action-hint[data-state=ready]{background:#e3f5e9;color:#075d37;border-color:#abd8bb}
+#fullActivityStatus[data-state=blocked]{color:#ffe1a0;font-weight:650}
+#fullActivityStatus[data-state=started]{color:#a7f0c4;font-weight:750}

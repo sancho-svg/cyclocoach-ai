@@ -75,8 +75,10 @@ function renderSensors(){
  const c=source.status().channels,paired=pairing.snapshot();
  for(const [kind,[id,label,name]] of Object.entries(sensorKinds)){
   const s=c[kind],linked=s?.linked===true,pending=s?.pending===true;
-  const text=linked?(s.valid?'Connecté':'Connecté · attente'):(pending?'Connexion…':paired[kind]&&pairingPhase()?'Associé · à connecter':'Non connecté');
-  const el=$(id);el.dataset.linked=String(linked);el.disabled=linked||!canSensor(kind);
+  const failed=paired[kind]&&s?.settled===true&&!linked&&['check','dura','riding'].includes(phase);
+  const state=linked?(s.valid?'measuring':'connected'):pending?'connecting':failed?'failed':paired[kind]?'associated':'unassociated';
+  const text=state==='measuring'?'Connecté · mesure':state==='connected'?'Connecté · attente':state==='connecting'?'Connexion…':state==='failed'?'Associé · non connecté':state==='associated'?'Associé · à connecter':'Non associé';
+  const el=$(id);el.dataset.linked=String(linked);el.dataset.sensorState=state;el.disabled=linked||!canSensor(kind);
   if($(label).textContent!==text)$(label).textContent=text;
   el.setAttribute('aria-label',name+' : '+text+(el.disabled?'':pairingPhase()?' — choisir le capteur à l’arrêt':' — connecter à l’arrêt'));
  }
@@ -140,6 +142,33 @@ async function checkShell(){
   if(response&&typeof response.revision==='string'&&/^[a-f0-9]{64}$/.test(response.revision)&&response.resources===229)shellState='VERIFIED';
  }catch{}finally{if(phase==='dura')update()}
 }
+const preparationSteps={setup:1,sound:2,heart:3,cadence:4,connect:5,connecting:5,check:6,dura:7};
+function actionBlocker(){
+ const linked=!!(trainingDraft&&trainingSaved&&selectedTrainingRoute());
+ if(!appScope())return 'Adresse non autorisée : ouvre le GPS depuis CycloCoach.';
+ if(busy)return 'Attends la fin de la préparation en cours.';
+ if(sensorBusy)return 'Sélection ou connexion du capteur en cours.';
+ if(sensorChoice)return 'Confirme ou annule la sélection du capteur.';
+ if(readingFile)return 'Lecture du GPX en cours.';
+ if(mapBusy)return 'Préparation de la carte locale en cours.';
+ if(routeBusy)return 'Calcul du parcours en cours.';
+ if(trainingSaving)return 'Enregistrement du parcours en cours.';
+ if(phase==='connecting')return 'Établissement des connexions Bluetooth et du GPS en cours.';
+ if(phase==='stopping')return 'Fermeture de la session en cours.';
+ if(!['setup','sound','heart','cadence','connect','check','dura'].includes(phase))return phase==='blocked'?'Préparation interrompue. Reviens à l’accueil.':'';
+ if(phase==='setup'&&packLoading)return 'Vérification de la bibliothèque Antoine en cours.';
+ if(phase==='setup'&&trainingDraft&&!linked)return 'Choisis et enregistre le parcours de cette séance.';
+ if(phase==='sound'&&(packLoading||!['heard','unavailable'].includes(soundResult)))return 'Attends la fin du test sonore ou relance-le à l’arrêt.';
+ if(phase==='check'&&!connectionReady())return 'Attends la fin des tentatives de connexion aux capteurs. Dura toujours éteint.';
+ if(phase==='dura'&&trainingDraft){
+  if(!linked)return 'Le parcours de la séance doit être enregistré.';
+  const gate=departureGate(selectedTrainingRoute(),drawnView,now());
+  if(gate.state==='FAR')return 'Départ trop éloigné ('+fmt(gate.distanceM)+' m). Rejoins le départ enregistré avant de démarrer la séance.';
+  if(gate.state!=='NEAR')return 'Départ non confirmé : attends une position GPS récente et précise (± 30 m maximum).';
+ }
+ if(['setup','sound','connect','check','dura'].includes(phase)&&!$('check').checked)return 'Coche la confirmation « '+$('checkText').textContent+' » pour continuer.';
+ return '';
+}
 function update(){
  const linked=!!(trainingDraft&&trainingSaved&&selectedTrainingRoute());
  const gate=phase==='dura'&&linked?departureGate(selectedTrainingRoute(),drawnView,now()):null;
@@ -149,12 +178,15 @@ function update(){
  $('sensorSetup').textContent=pairingPhase()?'Polar H10 : '+(paired.heart?'associé':'à associer')+' · Wahoo : '+(paired.cadence?'associé':'à associer')+'. Connexion réelle à l’étape 5.':'';
  $('sensorSetup').hidden=!pairingPhase();
  const instructions={setup:['Préparer le roulage','Je suis à l’arrêt, Dura éteint.','Tester le son'],sound:['Vérifier la voix Antoine',soundResult==='heard'?'J’ai entendu et reconnu Antoine.':soundResult==='unavailable'?'Je comprends : pas de guidage vocal, écran et bips si disponibles.':'', soundResult==='heard'?'Continuer avec Antoine':soundResult==='unavailable'?'Continuer sans voix':'Attendre le test sonore'],heart:['Préparer le Polar H10','Continuer sans Polar', $('check').checked?'Continuer sans Polar':paired.heart?'Utiliser le Polar associé':'Associer Polar H10'],cadence:['Préparer le Wahoo','Continuer sans Wahoo', $('check').checked?'Continuer sans Wahoo':paired.cadence?'Utiliser le Wahoo associé':'Associer Wahoo cadence'],connect:['Connecter les capteurs','Je suis toujours à l’arrêt, Dura éteint.','Connecter les capteurs et le GPS'],connecting:['Connexion en cours','','Connexion en cours…'],check:['Vérifier les mesures','J’ai vérifié les capteurs et les mesures disponibles.','Confirmer les mesures'],dura:['Préparer le Dura','Dura allumé pour son enregistrement indépendant, je suis toujours à l’arrêt.','Démarrer la sortie'],riding:['Roulage en cours','','En cours'],stopping:['Arrêt en cours','','Arrêt en cours…'],done:['Bilan descriptif','','Terminé'],blocked:['Roulage indisponible','','Bloqué']};
- const steps={setup:1,sound:2,heart:3,cadence:4,connect:5,connecting:5,check:6,dura:7};$('setupProgress').hidden=!steps[phase];if(steps[phase]){$('stepProgress').value=steps[phase];$('stepText').textContent='Étape '+steps[phase]+' sur 7';$('stepName').textContent=({setup:'Parcours',sound:'Voix Antoine',heart:'Capteurs',cadence:'Capteurs',connect:'Connexion',connecting:'Connexion',check:'Vérification',dura:'Départ'})[phase]+' · à l’arrêt';}
+ const steps=preparationSteps;$('setupProgress').hidden=!steps[phase];if(steps[phase]){$('stepProgress').value=steps[phase];$('stepText').textContent='Étape '+steps[phase]+' sur 7';$('stepName').textContent=({setup:'Parcours',sound:'Voix Antoine',heart:'Capteurs',cadence:'Capteurs',connect:'Connexion',connecting:'Connexion',check:'Vérification',dura:'Départ'})[phase]+' · à l’arrêt';}
  const [h,c,b]=instructions[phase];$('heading').textContent=h;$('checkText').textContent=c;$('go').textContent=b;const prep=renderDeparture();if(prep?.limits)$('checkText').textContent='J’ai vérifié les limites de préparation ; Dura allumé, je suis toujours à l’arrêt.';
  $('instruction').textContent=phase==='riding'?'Ne manipule pas le téléphone en roulant. Arrête-toi avant de toucher l’écran.':phase==='setup'?(trainingDraft?(linked?'Parcours enregistré. Tu peux préparer tes capteurs et le guidage.':'Choisis et enregistre le parcours de cette séance, puis prépare le roulage.'):'Propose une boucle ou importe un GPX. Aucun FIT de ton historique ne sera modifié.'):phase==='sound'?'Antoine est lu depuis la bibliothèque préenregistrée. Écoute le test à l’arrêt. Si ce n’est pas sa voix, ne confirme pas. Sans bibliothèque vérifiée, pas de guidage vocal.':phase==='heart'||phase==='cadence'?'Capteurs réveillés, Dura éteint. Pour changer un capteur déjà associé, utilise l’icône Cardio ou Cadence en haut. La connexion réelle aura lieu à l’étape 5.':phase==='dura'?'Allume le Dura maintenant. Il doit rester un enregistreur indépendant.':phase==='check'?(connectionReady()?'Les valeurs peuvent attendre une mesure réelle. Une absence reste affichée à —.':'Connexion BLE en cours. Laisse le Dura éteint.'):' ';
  $('routeSetup').hidden=phase!=='setup';$('checkLabel').hidden=!c;$('go').hidden=phase==='riding';$('fullStartLabel').hidden=phase!=='dura';
- const required=['setup','sound','connect','check','dura'].includes(phase),can=['setup','sound','heart','cadence','connect','check','dura'].includes(phase);
- $('go').disabled=busy||sensorBusy||!!sensorChoice||readingFile||mapBusy||routeBusy||trainingSaving||!appScope()||!can||(required&&!$('check').checked)||(phase==='setup'&&packLoading)||(phase==='sound'&&(packLoading||!['heard','unavailable'].includes(soundResult)))||(phase==='check'&&!connectionReady())||(phase==='setup'&&!!trainingDraft&&!linked)||(phase==='dura'&&!!trainingDraft&&(!linked||gate?.state!=='NEAR'));
+ const can=['setup','sound','heart','cadence','connect','check','dura'].includes(phase),why=actionBlocker();
+ $('go').disabled=!can||!!why;
+ $('actionHint').textContent=why||((phase==='dura')?'Prêt à démarrer : appuie sur Démarrer la sortie.':'');
+ $('actionHint').hidden=!$('actionHint').textContent;
+ $('actionHint').dataset.state=why?'blocked':'ready';
  $('stop').disabled=!['connecting','check','dura','riding'].includes(phase);$('stop').textContent=phase==='riding'?'Terminer la sortie':'Interrompre à l’arrêt';
  $('check').disabled=busy||!appScope()||!can||(phase==='setup'&&packLoading)||(phase==='sound'&&(packLoading||!['heard','unavailable'].includes(soundResult)));
  $('voicePackPanel').hidden=!['setup','sound'].includes(phase);$('voicePackFile').disabled=packLoading||!['setup','sound'].includes(phase)||soundResult==='testing'||$('check').checked;
@@ -381,22 +413,34 @@ function updateActivityControls(){
  $('fullActivity').hidden=!open;
  $('fullStartConfirm').hidden=!(open&&phase==='dura');
  $('fullReady').checked=$('check').checked;
- $('fullStartActivity').disabled=!open||!preparing||busy||sensorBusy||!!sensorChoice||readingFile||mapBusy||routeBusy||trainingSaving||!appScope()||(phase==='dura'&&$('go').disabled);
+ $('fullReadyText').textContent=$('checkText').textContent;
+ $('fullReady').disabled=$('check').disabled;
+ $('fullStartActivity').textContent=phase==='dura'?'Démarrer la sortie':preparing?'Préparer le départ · '+preparationSteps[phase]+'/7':phase==='riding'?'Sortie démarrée':'Démarrer la sortie';
+ const why=actionBlocker();
+ // Before step 7 the control simply reveals the preparation, even if a map is loading.
+ $('fullStartActivity').disabled=!open||!preparing||!appScope()||sensorBusy||!!sensorChoice||busy||(phase==='dura'&&!!why);
  $('fullFinishActivity').disabled=!open||!canFinishActivity()||finishPrompt;
  if(finishPrompt&&!canFinishActivity()){finishPrompt=false;$('fullFinishRest').checked=false;}
  $('fullFinishConfirm').hidden=!(open&&finishPrompt);
  $('fullConfirmFinish').disabled=!canFinishActivity()||!$('fullFinishRest').checked;
  $('fullImportFit').hidden=!done;
- const text=phase==='stopping'?'Arrêt des connexions…':done?'Enregistre la sortie sur le Dura. Quitte le plein écran pour le bilan technique et l’import FIT.':phase==='riding'?'':phase==='dura'?(departureState().limits?'Préparation partielle : quitte le plein écran pour vérifier le bilan avant de partir.':'Contrôles pré-départ effectués. Confirme à l’arrêt.'):preparing?'Prépare tes capteurs avant le départ.':'';
+ const text=phase==='stopping'?'Arrêt des connexions…':done?'Enregistre la sortie sur le Dura. Quitte le plein écran pour le bilan technique et l’import FIT.':phase==='riding'?'Sortie démarrée · les mesures et le chrono suivent le roulage observé.':phase==='dura'?(why||'Prêt à démarrer. Les éventuelles limites ont été présentées à l’étape 7.'):preparing?'Étape '+preparationSteps[phase]+'/7 · '+$('heading').textContent+'. Appuie sur Préparer le départ pour continuer.':phase==='connecting'?'Connexion Bluetooth et GPS en cours.':'';
  if($('fullActivityStatus').textContent!==text)$('fullActivityStatus').textContent=text;
+ $('fullActivityStatus').dataset.state=phase==='riding'?'started':phase==='dura'&&why?'blocked':'preparation';
 }
 function fullStartAction(){
  if($('fullStartActivity').disabled||!visible())return;
  if(phase==='dura'){void go();return;}
  // The existing seven-step preparation remains the only way to activate sensors.
+ const stage=phase;
+ const target=phase==='setup'&&trainingDraft&&!trainingSaved?(gpxWorkout()?(importedSelection?'trainingConfirm':'gpx'):generatedSelection?'trainingConfirm':'trainingChoices'):'checkLabel';
+ status('Reprends la préparation : étape '+preparationSteps[phase]+' sur 7.');
  expansion.close();
- const target=phase==='setup'&&trainingDraft&&!trainingSaved?(gpxWorkout()?(importedSelection?'trainingConfirm':'gpx'):generatedSelection?'trainingConfirm':'trainingChoices'):'heading';
- requestAnimationFrame(()=>{$(target).scrollIntoView({block:'start'});if(target==='heading')$('heading').setAttribute('tabindex','-1');$(target).focus({preventScroll:true});});
+ // Android may finish leaving native fullscreen after the first animation frame.
+ const reveal=()=>{if(phase!==stage||expansion.active()||document.fullscreenElement)return;const node=$(target);if(!node)return;if(target==='checkLabel')node.setAttribute('tabindex','-1');node.scrollIntoView({block:'start'});node.focus({preventScroll:true});};
+ if(document.fullscreenElement)document.addEventListener('fullscreenchange',reveal,{once:true});
+ requestAnimationFrame(reveal);
+ setTimeout(()=>{if(phase===stage&&!expansion.active()&&!document.fullscreenElement){const r=$(target).getBoundingClientRect();if(r.top<0||r.top>innerHeight-60)reveal()}},300);
 }
 function fullFinishAction(){
  if(!canFinishActivity()||$('fullFinishActivity').disabled)return;
@@ -483,7 +527,7 @@ function renderFieldReport(){
  $('fieldReportText').textContent=n?'Sur '+n+' lectures : GPS '+percent(q.gps)+' · FC '+percent(q.heart)+' · cadence '+percent(q.cadence)+'. '+Math.max(0,voiceCount)+' lecture(s) vocale(s) de direction ou d’effort terminée(s) côté application.':'Aucune lecture de roulage recueillie.';
  $('fieldReportDownload').disabled=!r;
 }
-$('fieldReportDownload').addEventListener('click',()=>{const r=fieldEvidence.result();if(!r||phase!=='done')return;const u=URL.createObjectURL(new Blob([JSON.stringify(r,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=u;a.download='CycloCoach-bilan-technique-RC55.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),60000);});
+$('fieldReportDownload').addEventListener('click',()=>{const r=fieldEvidence.result();if(!r||phase!=='done')return;const u=URL.createObjectURL(new Blob([JSON.stringify(r,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=u;a.download='CycloCoach-bilan-technique-RC56.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),60000);});
 async function stop(why='Arrêt demandé à l’arrêt.'){
  if(['done','blocked','stopping'].includes(phase))return;
  token++;transition('stopping');if(timer!==null)clearInterval(timer);timer=null;
@@ -516,8 +560,8 @@ async function runSoundTest(){
 $('retryVoice').addEventListener('click',()=>void runSoundTest());
 $('voiceNotRecognized').addEventListener('click',()=>{if(phase==='sound'&&soundResult==='heard'){soundResult='unavailable';audio.enableVoice(false);$('check').checked=false;$('soundState').textContent='Antoine non reconnu : voix désactivée. Relance le test ou continue sans voix.';update();}});
 async function go(){
- if($('go').disabled||!visible())return;
- if(phase==='dura'&&trainingDraft&&(!trainingSaved||departureGate(selectedTrainingRoute(),drawnView,now()).state!=='NEAR')){update();return}
+ if(!visible())return;
+ const why=actionBlocker();if($('go').disabled||why){if(why)status(why);update();return}
  const g=++token;
  if(phase==='setup'){
   transition('sound');void runSoundTest();
