@@ -20,7 +20,7 @@ const SERVICES=Object.freeze({heart:0x180d,cadence:0x1816});
 export function createPairing({bluetooth,storage}={}){
  const key='cyclocoach-known-ble-v1';let roles={heart:null,cadence:null},selected={heart:null,cadence:null};
  function save(){try{storage?.setItem(key,JSON.stringify(roles))}catch{}}
- async function load(){try{const x=JSON.parse(storage?.getItem(key)||'null');if(x&&['heart','cadence'].every(k=>x[k]===null||typeof x[k]==='string')&&(!x.heart||x.heart!==x.cadence))roles={heart:x.heart,cadence:x.cadence};const known=await bluetooth?.getDevices?.()??[];for(const k of Object.keys(roles))selected[k]=known.find(d=>d.id===roles[k]&&d.gatt)??null}catch{}return snapshot()}
+ async function load(){try{const x=JSON.parse(storage?.getItem(key)||'null');if(x&&['heart','cadence'].every(k=>x[k]===null||typeof x[k]==='string')&&(!x.heart||x.heart!==x.cadence))roles={heart:x.heart,cadence:x.cadence};let timer;try{const known=await Promise.race([Promise.resolve(bluetooth?.getDevices?.()??[]),new Promise(resolve=>{timer=setTimeout(()=>resolve([]),2500)})]);for(const k of Object.keys(roles))selected[k]=known.find(d=>d.id===roles[k]&&d.gatt)??null}finally{clearTimeout(timer)}}catch{}return snapshot()}
  function snapshot(){return Object.fromEntries(Object.keys(roles).map(k=>[k,!!selected[k]]))}
  async function choose(kind){
   if(!(kind in SERVICES)||typeof bluetooth?.requestDevice!=='function')throw Error('Bluetooth indisponible');

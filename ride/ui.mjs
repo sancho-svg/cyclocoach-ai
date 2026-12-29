@@ -61,21 +61,24 @@ function renderWake(){$('wakeState').textContent='Écran : '+({ACQUIRED:'maintie
 function status(t){$('status').textContent=t}
 function connectionReady(){const c=source.status().channels;return ['heart','cadence'].every(k=>!pairing.snapshot()[k]||c[k]?.settled)}
 const sensorKinds={heart:['sensorHeart','sensorHeartStatus','Polar H10'],cadence:['sensorCadence','sensorCadenceStatus','Wahoo cadence']};
+const pairingPhase=()=>['setup','heart','cadence'].includes(phase);
+function pairingFailure(e){const name=e?.name;return name==='NotFoundError'?'Sélection annulée ou aucun capteur trouvé. Réveille le capteur et réessaie.':name==='NotAllowedError'||name==='SecurityError'?'Autorisation Bluetooth refusée. Vérifie le Bluetooth et les autorisations de Chrome.':name==='NetworkError'||name==='NotSupportedError'?'Bluetooth indisponible ou connexion refusée. Vérifie que le Dura est éteint.':typeof navigator.bluetooth?.requestDevice!=='function'?'Bluetooth non disponible dans ce navigateur. Ouvre CycloCoach dans Chrome sur ton téléphone.':'Association non confirmée. Réessaie à l’arrêt.';}
+
 function sensorMessage(t){$('sensorFeedback').textContent=t;$('sensorFeedback').hidden=!t}
 function closeSensorPanel(){sensorChoice=null;$('sensorPanel').hidden=true;$('sensorConfirm').checked=false;$('sensorConnect').disabled=true}
 function canSensor(kind){
  if(!appScope()||!visible()||busy||sensorBusy)return false;
- if(phase==='setup')return !readingFile&&!routeBusy&&!trainingSaving&&!mapBusy;
+ if(pairingPhase())return !readingFile&&!routeBusy&&!trainingSaving;
  const c=source.status();return ['check','dura','riding'].includes(phase)&&c.state==='READY'&&stationarity.allowed(now())&&c.channels[kind]?.available&&!c.channels[kind]?.linked;
 }
 function renderSensors(){
- const c=source.status().channels;
+ const c=source.status().channels,paired=pairing.snapshot();
  for(const [kind,[id,label,name]] of Object.entries(sensorKinds)){
   const s=c[kind],linked=s?.linked===true,pending=s?.pending===true;
-  const text=linked?(s.valid?'Connecté':'Connecté · attente'):(pending?'Connexion…':'Non connecté');
+  const text=linked?(s.valid?'Connecté':'Connecté · attente'):(pending?'Connexion…':paired[kind]&&pairingPhase()?'Associé · à connecter':'Non connecté');
   const el=$(id);el.dataset.linked=String(linked);el.disabled=linked||!canSensor(kind);
   if($(label).textContent!==text)$(label).textContent=text;
-  el.setAttribute('aria-label',name+' : '+text+(el.disabled?'':' — connecter à l’arrêt'));
+  el.setAttribute('aria-label',name+' : '+text+(el.disabled?'':pairingPhase()?' — choisir le capteur à l’arrêt':' — connecter à l’arrêt'));
  }
  if(sensorChoice&&!sensorBusy&&!canSensor(sensorChoice))closeSensorPanel();
  if(sensorChoice)$('sensorConnect').disabled=sensorBusy||!$('sensorConfirm').checked||!canSensor(sensorChoice);
@@ -84,20 +87,20 @@ function openSensorPanel(kind){
  if(!canSensor(kind))return;
  sensorChoice=kind;$('sensorPanel').hidden=false;$('sensorConfirm').checked=false;
  $('sensorTitle').textContent=sensorKinds[kind][2];
- $('sensorHelp').textContent=phase==='setup'?'Associe le capteur avant le départ. La connexion réelle sera établie à l’étape de connexion des capteurs.':'Reconnecte le capteur déjà associé sans relancer le GPS ni l’autre capteur. Si nécessaire, prépare un nouveau capteur avant le départ.';
- $('sensorConfirmText').textContent=['setup','check'].includes(phase)?'Je suis à l’arrêt, Dura éteint.':'Je suis à l’arrêt ; Dura sur ANT+ ou éteint.';
- $('sensorConnect').textContent=phase==='setup'?'Associer':'Connecter';
+ $('sensorHelp').textContent=pairingPhase()?'Choisis ou réassocie ce capteur dans la fenêtre Bluetooth. La connexion réelle sera établie à l’étape 5.':'Reconnecte le capteur déjà associé sans relancer le GPS ni l’autre capteur. Si nécessaire, prépare un nouveau capteur avant le départ.';
+ $('sensorConfirmText').textContent=(pairingPhase()||phase==='check')?'Je suis à l’arrêt, Dura éteint.':'Je suis à l’arrêt ; Dura sur ANT+ ou éteint.';
+ $('sensorConnect').textContent=pairingPhase()?'Associer':'Connecter';
  sensorMessage('');renderSensors();update();
 }
 async function connectIcon(){
- const kind=sensorChoice,initial=phase==='setup',g=token;
+ const kind=sensorChoice,initial=pairingPhase(),initialPhase=phase,g=token;
  if(!kind||!$('sensorConfirm').checked||!canSensor(kind))return;
- sensorBusy=true;$('sensorConnect').disabled=true;renderSensors();update();
+ sensorBusy=true;$('sensorConnect').disabled=true;sensorMessage(initial?'Ouverture de la sélection Bluetooth…':'Connexion en cours…');renderSensors();update();
  try{
   if(initial){
    // requestDevice must be invoked straight from the deliberate click.
-   if(!pairing.snapshot()[kind])await pairing.choose(kind);
-   if(g!==token||phase!=='setup')return;
+   await pairing.choose(kind);
+   if(g!==token||phase!==initialPhase)return;
    sensorMessage(sensorKinds[kind][2]+' associé · la connexion sera effectuée avant le départ.');
   }else{
    const device=await pairing.restore(kind);
@@ -106,7 +109,7 @@ async function connectIcon(){
    source.reconnect(kind,device,{explicit:true,atRest:true});
    sensorMessage(sensorKinds[kind][2]+' : tentative unique. L’icône se colore si la connexion aboutit.');
   }
- }catch{sensorMessage('Connexion ou association non confirmée. Réessaie à l’arrêt.')}
+ }catch(e){sensorMessage(pairingFailure(e))}
  finally{sensorBusy=false;closeSensorPanel();renderSensors();update()}
 }
 
@@ -134,7 +137,7 @@ async function checkShell(){
   const c=navigator.serviceWorker?.controller;if(!c)return;
   const channel=new MessageChannel();
   const response=await new Promise(resolve=>{const timer=setTimeout(()=>{channel.port1.close();resolve(null)},1500);channel.port1.onmessage=e=>{clearTimeout(timer);channel.port1.close();resolve(e.data)};c.postMessage('CCAI-SHELL-REVISION',[channel.port2]);});
-  if(response&&typeof response.revision==='string'&&/^[a-f0-9]{64}$/.test(response.revision)&&response.resources===138)shellState='VERIFIED';
+  if(response&&typeof response.revision==='string'&&/^[a-f0-9]{64}$/.test(response.revision)&&response.resources===229)shellState='VERIFIED';
  }catch{}finally{if(phase==='dura')update()}
 }
 function update(){
@@ -143,10 +146,12 @@ function update(){
  $('departureGate').hidden=!gate;
  if(gate){$('departureGate').dataset.state=gate.state;$('departureGate').textContent=gate.state==='NEAR'?'Départ du parcours confirmé à proximité · '+fmt(gate.distanceM)+' m.':gate.state==='FAR'?'Tu es à '+fmt(gate.distanceM)+' m du départ enregistré. Arrête la préparation avant de rejoindre le départ, ou reviens au coach pour choisir un autre parcours.':'Attends un GPS précis près du départ du parcours (± 30 m maximum).';}
  const paired=pairing.snapshot();
+ $('sensorSetup').textContent=pairingPhase()?'Polar H10 : '+(paired.heart?'associé':'à associer')+' · Wahoo : '+(paired.cadence?'associé':'à associer')+'. Connexion réelle à l’étape 5.':'';
+ $('sensorSetup').hidden=!pairingPhase();
  const instructions={setup:['Préparer le roulage','Je suis à l’arrêt, Dura éteint.','Tester le son'],sound:['Vérifier la voix Antoine',soundResult==='heard'?'J’ai entendu et reconnu Antoine.':soundResult==='unavailable'?'Je comprends : pas de guidage vocal, écran et bips si disponibles.':'', soundResult==='heard'?'Continuer avec Antoine':soundResult==='unavailable'?'Continuer sans voix':'Attendre le test sonore'],heart:['Préparer le Polar H10','Continuer sans Polar', $('check').checked?'Continuer sans Polar':paired.heart?'Utiliser le Polar associé':'Associer Polar H10'],cadence:['Préparer le Wahoo','Continuer sans Wahoo', $('check').checked?'Continuer sans Wahoo':paired.cadence?'Utiliser le Wahoo associé':'Associer Wahoo cadence'],connect:['Connecter les capteurs','Je suis toujours à l’arrêt, Dura éteint.','Connecter les capteurs et le GPS'],connecting:['Connexion en cours','','Connexion en cours…'],check:['Vérifier les mesures','J’ai vérifié les capteurs et les mesures disponibles.','Confirmer les mesures'],dura:['Préparer le Dura','Dura allumé pour son enregistrement indépendant, je suis toujours à l’arrêt.','Démarrer la sortie'],riding:['Roulage en cours','','En cours'],stopping:['Arrêt en cours','','Arrêt en cours…'],done:['Bilan descriptif','','Terminé'],blocked:['Roulage indisponible','','Bloqué']};
  const steps={setup:1,sound:2,heart:3,cadence:4,connect:5,connecting:5,check:6,dura:7};$('setupProgress').hidden=!steps[phase];if(steps[phase]){$('stepProgress').value=steps[phase];$('stepText').textContent='Étape '+steps[phase]+' sur 7';$('stepName').textContent=({setup:'Parcours',sound:'Voix Antoine',heart:'Capteurs',cadence:'Capteurs',connect:'Connexion',connecting:'Connexion',check:'Vérification',dura:'Départ'})[phase]+' · à l’arrêt';}
  const [h,c,b]=instructions[phase];$('heading').textContent=h;$('checkText').textContent=c;$('go').textContent=b;const prep=renderDeparture();if(prep?.limits)$('checkText').textContent='J’ai vérifié les limites de préparation ; Dura allumé, je suis toujours à l’arrêt.';
- $('instruction').textContent=phase==='riding'?'Ne manipule pas le téléphone en roulant. Arrête-toi avant de toucher l’écran.':phase==='setup'?(trainingDraft?(linked?'Parcours enregistré. Tu peux préparer tes capteurs et le guidage.':'Choisis et enregistre le parcours de cette séance, puis prépare le roulage.'):'Propose une boucle ou importe un GPX. Aucun FIT de ton historique ne sera modifié.'):phase==='sound'?'Antoine est lu depuis la bibliothèque préenregistrée. Écoute le test à l’arrêt. Si ce n’est pas sa voix, ne confirme pas. Sans bibliothèque vérifiée, pas de guidage vocal.':phase==='heart'||phase==='cadence'?'Capteurs réveillés, Dura éteint. Sélection volontaire, aucune association pendant le roulage.':phase==='dura'?'Allume le Dura maintenant. Il doit rester un enregistreur indépendant.':phase==='check'?(connectionReady()?'Les valeurs peuvent attendre une mesure réelle. Une absence reste affichée à —.':'Connexion BLE en cours. Laisse le Dura éteint.'):' ';
+ $('instruction').textContent=phase==='riding'?'Ne manipule pas le téléphone en roulant. Arrête-toi avant de toucher l’écran.':phase==='setup'?(trainingDraft?(linked?'Parcours enregistré. Tu peux préparer tes capteurs et le guidage.':'Choisis et enregistre le parcours de cette séance, puis prépare le roulage.'):'Propose une boucle ou importe un GPX. Aucun FIT de ton historique ne sera modifié.'):phase==='sound'?'Antoine est lu depuis la bibliothèque préenregistrée. Écoute le test à l’arrêt. Si ce n’est pas sa voix, ne confirme pas. Sans bibliothèque vérifiée, pas de guidage vocal.':phase==='heart'||phase==='cadence'?'Capteurs réveillés, Dura éteint. Pour changer un capteur déjà associé, utilise l’icône Cardio ou Cadence en haut. La connexion réelle aura lieu à l’étape 5.':phase==='dura'?'Allume le Dura maintenant. Il doit rester un enregistreur indépendant.':phase==='check'?(connectionReady()?'Les valeurs peuvent attendre une mesure réelle. Une absence reste affichée à —.':'Connexion BLE en cours. Laisse le Dura éteint.'):' ';
  $('routeSetup').hidden=phase!=='setup';$('checkLabel').hidden=!c;$('go').hidden=phase==='riding';$('fullStartLabel').hidden=phase!=='dura';
  const required=['setup','sound','connect','check','dura'].includes(phase),can=['setup','sound','heart','cadence','connect','check','dura'].includes(phase);
  $('go').disabled=busy||sensorBusy||!!sensorChoice||readingFile||mapBusy||routeBusy||trainingSaving||!appScope()||!can||(required&&!$('check').checked)||(phase==='setup'&&packLoading)||(phase==='sound'&&(packLoading||!['heard','unavailable'].includes(soundResult)))||(phase==='check'&&!connectionReady())||(phase==='setup'&&!!trainingDraft&&!linked)||(phase==='dura'&&!!trainingDraft&&(!linked||gate?.state!=='NEAR'));
@@ -478,7 +483,7 @@ function renderFieldReport(){
  $('fieldReportText').textContent=n?'Sur '+n+' lectures : GPS '+percent(q.gps)+' · FC '+percent(q.heart)+' · cadence '+percent(q.cadence)+'. '+Math.max(0,voiceCount)+' lecture(s) vocale(s) de direction ou d’effort terminée(s) côté application.':'Aucune lecture de roulage recueillie.';
  $('fieldReportDownload').disabled=!r;
 }
-$('fieldReportDownload').addEventListener('click',()=>{const r=fieldEvidence.result();if(!r||phase!=='done')return;const u=URL.createObjectURL(new Blob([JSON.stringify(r,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=u;a.download='CycloCoach-bilan-technique-RC54.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),60000);});
+$('fieldReportDownload').addEventListener('click',()=>{const r=fieldEvidence.result();if(!r||phase!=='done')return;const u=URL.createObjectURL(new Blob([JSON.stringify(r,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=u;a.download='CycloCoach-bilan-technique-RC55.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),60000);});
 async function stop(why='Arrêt demandé à l’arrêt.'){
  if(['done','blocked','stopping'].includes(phase))return;
  token++;transition('stopping');if(timer!==null)clearInterval(timer);timer=null;
@@ -525,9 +530,9 @@ async function go(){
  }
  else if(phase==='heart'||phase==='cadence'){
   const kind=phase,skip=$('check').checked;
-  try{if(skip)pairing.skip(kind);else if(!pairing.snapshot()[kind]){busy=true;update();await pairing.choose(kind)}
-   if(g!==token||!visible()){busy=false;update();return;}busy=false;status(skip?'Capteur ignoré pour cette sortie.':'Capteur sélectionné.');transition(kind==='heart'?'cadence':'connect');
-  }catch{busy=false;status('Association non confirmée. Réessaie ou continue sans ce capteur.');update()}
+  try{if(skip)pairing.skip(kind);else if(!pairing.snapshot()[kind]){busy=true;status('Ouverture de la sélection Bluetooth…');update();await pairing.choose(kind)}
+   if(g!==token||!visible()){busy=false;if(g===token)status('Capteur sélectionné. Reviens à cette étape et confirme la sélection.');update();return;}busy=false;status(skip?'Capteur ignoré pour cette sortie.':'Capteur sélectionné.');transition(kind==='heart'?'cadence':'connect');
+  }catch(e){busy=false;status(pairingFailure(e));update()}
  }else if(phase==='connect'){
   transition('connecting');status('Connexion unique aux capteurs choisis et démarrage du GPS.');
   try{await source.start({explicit:true,atRest:true});if(g!==token||!visible())return;if(source.status().state!=='READY')throw Error('SOURCE');transition('check');status('Vérifie les données affichées. Dura toujours éteint.');loop()}
