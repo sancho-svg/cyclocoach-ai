@@ -478,7 +478,7 @@ function renderFieldReport(){
  $('fieldReportText').textContent=n?'Sur '+n+' lectures : GPS '+percent(q.gps)+' · FC '+percent(q.heart)+' · cadence '+percent(q.cadence)+'. '+Math.max(0,voiceCount)+' lecture(s) vocale(s) de direction ou d’effort terminée(s) côté application.':'Aucune lecture de roulage recueillie.';
  $('fieldReportDownload').disabled=!r;
 }
-$('fieldReportDownload').addEventListener('click',()=>{const r=fieldEvidence.result();if(!r||phase!=='done')return;const u=URL.createObjectURL(new Blob([JSON.stringify(r,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=u;a.download='CycloCoach-bilan-technique-RC53.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),60000);});
+$('fieldReportDownload').addEventListener('click',()=>{const r=fieldEvidence.result();if(!r||phase!=='done')return;const u=URL.createObjectURL(new Blob([JSON.stringify(r,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=u;a.download='CycloCoach-bilan-technique-RC54.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),60000);});
 async function stop(why='Arrêt demandé à l’arrêt.'){
  if(['done','blocked','stopping'].includes(phase))return;
  token++;transition('stopping');if(timer!==null)clearInterval(timer);timer=null;
