@@ -413,3 +413,12 @@
  #coachResult:focus-visible,#portraitCards:focus-visible{outline:2px solid #086b59;outline-offset:3px}
 }
 @media screen and (max-width:759px){#coachResult,#coachZones>summary,.coach-quick>summary,#portraitCards{scroll-margin-top:10px}}
+
+/* RC53 — long native select options must not widen the detailed-analysis grid. */
+@media screen{
+ #coachAllAnalyses,.cyclist-portrait,.portrait-context,.portrait-themes,#portraitCards,.portrait-card{min-width:0;max-width:100%}
+ .cyclist-portrait,.portrait-context,#portraitCards,.portrait-card{grid-template-columns:minmax(0,1fr)}
+ #portraitQuestion,#portraitScope{display:block;width:100%;min-width:0;max-width:100%}
+ .portrait-card h3,.portrait-card p,.portrait-card small{min-width:0;overflow-wrap:anywhere}
+}
+@media screen and (min-width:700px){#portraitCards{grid-template-columns:repeat(2,minmax(0,1fr))}}
