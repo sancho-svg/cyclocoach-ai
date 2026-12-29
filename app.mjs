@@ -81,7 +81,7 @@ function coachAnswerCard(row,brief=false){
 function coachSearchPanel(m,scope,result){
  const scopes=Object.entries(m.model.partition).filter(([,rs])=>rs.length); const options=(scopes.length?scopes:[[scope,[]]]).map(([k,rs])=>'<option value="'+k+'" '+(scope===k?'selected':'')+'>'+scopeNames[k]+' · '+rs.length+' FIT</option>').join('');
  const questionButtons=qs=>qs.map(q=>'<button type="button" class="coach-question-chip" data-coach-question="'+esc(q)+'">'+esc(q)+'</button>').join('');
- return '<section class="coach-search"><h2>Pose ta question au coach</h2><p class="coach-search-meta">'+m.model.reports.length+' FIT cyclistes distincts analysés localement</p><form id="coachAsk"><label for="coachScope">Contexte</label><select id="coachScope">'+options+'</select><label for="coachQuery">Que souhaites-tu savoir ?</label><div class="coach-input-row"><textarea id="coachQuery" name="question" rows="4" maxlength="'+MAX_COACH_QUESTION_LENGTH+'" autocomplete="off" placeholder="Ex. Quelle cadence préserve ma FC sur les pentes de 5 à 6 % ?" required>'+esc(coachQuery)+'</textarea><button class="primary-action" type="submit">Répondre</button></div></form><div id="coachResult" aria-live="polite"></div><details class="coach-quick" '+(coachQuery?'':'open')+'><summary>Questions fréquentes</summary><div class="coach-suggestions">'+questionButtons(QUICK_QUESTIONS)+'</div><details class="coach-extra-questions"><summary>Autres sujets d’analyse</summary><div class="coach-suggestions">'+questionButtons(EXTRA_QUESTIONS)+'</div></details></details><p class="coach-evidence-line">Recherche locale parmi les analyses existantes. Aucune question ou donnée transmise à un service externe.</p></section>';
+ return '<section class="coach-search"><h2>Pose ta question au coach</h2><p class="coach-search-meta">'+m.model.reports.length+' FIT cyclistes distincts analysés localement</p><form id="coachAsk"><label for="coachScope">Contexte</label><select id="coachScope">'+options+'</select><label for="coachQuery">Que souhaites-tu savoir ?</label><div class="coach-input-row"><textarea id="coachQuery" name="question" rows="4" maxlength="'+MAX_COACH_QUESTION_LENGTH+'" autocomplete="off" placeholder="Ex. Quelle cadence préserve ma FC sur les pentes de 5 à 6 % ?" required>'+esc(coachQuery)+'</textarea><button class="primary-action" type="submit">Répondre</button></div></form><div id="coachResult" aria-live="polite" tabindex="-1"></div><details class="coach-quick" '+(coachQuery?'':'open')+'><summary>Questions fréquentes</summary><div class="coach-suggestions">'+questionButtons(QUICK_QUESTIONS)+'</div><details class="coach-extra-questions"><summary>Autres sujets d’analyse</summary><div class="coach-suggestions">'+questionButtons(EXTRA_QUESTIONS)+'</div></details></details><p class="coach-evidence-line">Recherche locale parmi les analyses existantes. Aucune question ou donnée transmise à un service externe.</p></section>';
 }
 function coachAnswersScreen(){
  const {m,scope,result,rs}=currentPortrait();
@@ -97,14 +97,22 @@ function updatePerformance(){
  const sec=n=>Number.isFinite(n)?(n<10?'moins de 0,01 s':(n/1000).toLocaleString('fr-FR',{maximumFractionDigits:2})+' s'):'—';
  el.textContent='Mesures sur cet appareil · ouverture jusqu’aux analyses : '+sec(perfReady)+(loadStats?' ('+loadStats.hits+' analyses en cache, '+loadStats.parsed+' recalculées, '+loadStats.failed+' non recalculées)':'')+' · dernière réponse : '+sec(perfAnswer)+' · dernier changement d’écran : '+sec(perfNav)+'.';
 }
+// RC53 — show the actual reply after an explicit question, without scrolling on background renders.
+function showCoachReply(root,q,context,type,body){
+ root.innerHTML='<div class="coach-response" data-response-type="'+esc(type)+'"><div class="coach-response-head"><strong>Réponse du coach</strong><button type="button" class="quiet-button" data-coach-ask-next>Autre question</button><small>'+esc(context)+'</small></div><p class="coach-asked">'+esc(q)+'</p><div class="coach-response-body">'+body+'</div></div>';
+}
+function showCoachAnchor(selector){
+ requestAnimationFrame(()=>{const target=document.querySelector(selector);if(!target||!target.isConnected)return;target.focus({preventScroll:true});target.scrollIntoView({block:'start',behavior:'auto'});});
+}
 function runCoachQuestion(q){
  const root=document.querySelector('#coachResult');if(!root)return;
  q=String(q??'').trim().slice(0,MAX_COACH_QUESTION_LENGTH);coachQuery=q;if(!q){root.replaceChildren();return;}
+ try{
  const {m,scope,result,rs}=currentPortrait(),wanted=questionContext(q);
- if(wanted&&wanted!=='mixed'&&wanted!==scope){root.innerHTML='<div class="coach-response"><strong>Contexte non disponible</strong><p>Aucun FIT vérifié dans ce contexte. Le coach ne mélange pas les sorties en intérieur et en extérieur.</p></div>';return;}
+ if(wanted&&wanted!=='mixed'&&wanted!==scope){showCoachReply(root,q,'Contexte demandé','context-unavailable','<h3>Contexte non disponible</h3><p>Aucun FIT vérifié dans ce contexte. Le coach ne mélange pas les sorties en intérieur et en extérieur.</p>');return;}
  const resolved=resolveCoachQuestion(q,result);let body='';
  if(resolved.type==='ftp'){body='<h3>Bilan de référence, pas une FTP mesurée</h3><p>Sans capteur de puissance, le coach compare tes performances observées lors de bilans de référence. Il ne déduit pas de watts ni ne prescrit de test maximal.</p><button type="button" data-tab="Coach" data-workspace-open="plan">Préparer une séance</button>';}
- else if(resolved.type==='zones'){const z=reviewZones(verifiedReports(),profile,profile.zoneReview);body='<h3>'+esc(z.title)+'</h3><p>'+esc(z.detail)+'</p><p class="coach-evidence-line">'+z.recent+' FIT récents examinés dans tous les contextes cyclistes.</p><button type="button" data-coach-zones>Voir le contrôle détaillé et les réglages</button>';}
+ else if(resolved.type==='zones'){const z=reviewZones(verifiedReports(),profile,profile.zoneReview);body='<h3>'+esc(z.title)+'</h3><p>'+esc(z.detail)+'</p><p class="coach-evidence-line">'+z.recent+' FIT récents examinés dans tous les contextes cyclistes.</p><ul class="coach-zone-observations">'+z.observations.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul><button type="button" data-coach-zones>Voir le contrôle détaillé et les réglages</button>';}
  else if(resolved.type==='cadence'){body=(resolved.multiple?'<p>Classes de pente concernées : résultats séparés, pente arrondie selon les classes FIT.</p>':'')+directCadenceHTML(rs,cachedCoachCadence(m,scope),resolved.focus,resolved.bands??resolved.band);}
  else if(resolved.type==='terrain'){body=terrainInsights(m.model,scope,resolved).map(row=>coachAnswerCard(row)).join('');}
  else if(resolved.type==='volume'){body=volumeInsights(m.model,scope,resolved).map(row=>coachAnswerCard(row)).join('');}
@@ -119,26 +127,29 @@ function runCoachQuestion(q){
  else if(!result.total)body='<h3>Aucun FIT vérifié dans ce contexte</h3><p>Charge tes fichiers ou attends la fin de leur vérification.</p>';
  else body='<h3>Cette question ne correspond pas encore à une analyse reconnue</h3><p>Reformule-la en précisant la mesure et le terrain, ou choisis une question fréquente. Le coach ne fabrique pas de réponse.</p>';
  const context=['zones','contexts','context-choice'].includes(resolved.type)?'Tous les contextes cyclistes distincts':scopeNames[scope]+' · '+result.total+' FIT · '+(resolved.type==='volume'?(resolved.year?'année '+resolved.year:'historique complet'):resolved.type==='overall'||resolved.history?'historique complet':resolved.type==='cadence'?'historique du contexte':result.recent+' sorties récentes pour le portrait');
- root.innerHTML='<div class="coach-response"><div class="coach-response-head"><strong>Réponse du coach</strong><small>'+esc(context)+'</small></div>'+body+'</div>';
+ showCoachReply(root,q,context,resolved.type,body);
+ }catch(error){console.error('Calcul de la réponse du coach interrompu',error);showCoachReply(root,q,'Erreur de calcul','error','<h3>Cette réponse n’a pas pu être calculée</h3><p>Réessaie ou choisis une autre question. Tes FIT et tes réglages restent inchangés.</p>');}
 }
 function submitCoachQuestion(q){
  if(dataState!=='ready'||tab!=='Laboratoire')return;
- q=String(q??'').trim().slice(0,MAX_COACH_QUESTION_LENGTH);const t=performance.now(),wanted=questionContext(q),m=coachModel();coachQuery=q;
+ q=String(q??'').trim().slice(0,MAX_COACH_QUESTION_LENGTH);if(!q)return;const t=performance.now(),wanted=questionContext(q),m=coachModel();coachQuery=q;
+ if(document.activeElement?.id==='coachQuery')document.activeElement.blur();
  if(wanted&&m.model.partition[wanted]?.length&&portraitScope!==wanted){portraitScope=wanted;render();}
  else{const input=document.querySelector('#coachQuery');if(input)input.value=q;runCoachQuestion(q);}
- perfAnswer=performance.now()-t;updatePerformance();
+ perfAnswer=performance.now()-t;updatePerformance();showCoachAnchor('#coachResult');
 }
 document.addEventListener('submit',e=>{if(e.target.id!=='coachAsk')return;e.preventDefault();submitCoachQuestion(e.target.elements.question.value);});
 document.addEventListener('click',e=>{
  const q=e.target.closest?.('[data-coach-question]');if(q){submitCoachQuestion(q.dataset.coachQuestion);return;}
- if(e.target.closest?.('[data-coach-zones]')){const el=document.querySelector('#coachZones');if(el){el.open=true;el.scrollIntoView({block:'start'});}}
- if(e.target.closest?.('[data-zone-open]')&&dataState==='ready'){tab='Laboratoire';coachZonesOpen=true;render();document.querySelector('#coachZones')?.scrollIntoView({block:'start'});}
+ if(e.target.closest?.('[data-coach-ask-next]')){const el=document.querySelector('.coach-quick');if(el){el.open=true;showCoachAnchor('.coach-quick > summary');}return;}
+ if(e.target.closest?.('[data-coach-zones]')){const el=document.querySelector('#coachZones');if(el){el.open=true;showCoachAnchor('#coachZones > summary');}return;}
+ if(e.target.closest?.('[data-zone-open]')&&dataState==='ready'){tab='Laboratoire';coachZonesOpen=true;render();showCoachAnchor('#coachZones > summary');}
 });
 document.addEventListener('change',e=>{if(e.target.id!=='coachScope'||!answerMemo?.model.partition[e.target.value]?.length)return;const q=coachQuery;portraitScope=e.target.value;if(questionContext(q)&&questionContext(q)!==portraitScope)coachQuery='';render();});
 document.addEventListener('toggle',e=>{if(e.target.id==='coachZones')coachZonesOpen=e.target.open;if(e.target.id==='coachAllAnalyses')coachAllOpen=e.target.open;},true);
 document.addEventListener('click',e=>{const b=e.target.closest?.('[data-portrait-theme]');if(!b||!answerMemo||!PORTRAIT_THEMES.some(([id])=>id===b.dataset.portraitTheme))return;portraitTheme=b.dataset.portraitTheme;const root=b.closest('.cyclist-portrait'),result=answerMemo.portraits.get(portraitScope);if(!root||!result)return;for(const x of root.querySelectorAll('[data-portrait-theme]'))x.setAttribute('aria-pressed',String(x.dataset.portraitTheme===portraitTheme));root.querySelector('#portraitQuestion').innerHTML=portraitQuestionOptions(result,portraitTheme);root.querySelector('#portraitCards').innerHTML=portraitCards(result,portraitTheme);});
 document.addEventListener('click',e=>{const b=e.target.closest?.('[data-portrait-cadence]');if(!b)return;const d=b.closest('.portrait-more')?.nextElementSibling;if(d?.matches('details')){d.open=true;d.scrollIntoView({block:'start'});}});
-document.addEventListener('change',e=>{if(e.target.id!=='portraitQuestion'||!answerMemo)return;const result=answerMemo.portraits.get(portraitScope);if(result)e.target.closest('.cyclist-portrait').querySelector('#portraitCards').innerHTML=portraitCards(result,portraitTheme,e.target.value);});
+document.addEventListener('change',e=>{if(e.target.id!=='portraitQuestion'||!answerMemo)return;const result=answerMemo.portraits.get(portraitScope);if(result){e.target.closest('.cyclist-portrait').querySelector('#portraitCards').innerHTML=portraitCards(result,portraitTheme,e.target.value);if(e.target.value!=='all')showCoachAnchor('#portraitCards');}});
 document.addEventListener('change',e=>{if(e.target.id!=='portraitScope'||!answerMemo?.model.partition[e.target.value]?.length)return;portraitScope=e.target.value;render();});
 document.addEventListener('click',e=>{const b=e.target.closest?.('[data-answer-focus]');if(!b||!['vam','speed','heart'].includes(b.dataset.answerFocus))return;answerFocus=b.dataset.answerFocus;const root=b.closest('.coach-answers');for(const x of root.querySelectorAll('[data-answer-focus]'))x.setAttribute('aria-pressed',String(x.dataset.answerFocus===answerFocus));for(const x of root.querySelectorAll('[data-answer-kind]'))x.hidden=x.dataset.answerKind!==answerFocus});
 let dataState='loading' ,loadProgress={done:0,total:0},loadStats=null,loadError='';

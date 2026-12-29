@@ -401,3 +401,15 @@
  .gpx-option summary{font-weight:700;font-size:14px;padding:5px 0}
  .progress-focus{border-color:#cde7d9}
 }
+
+/* RC53 — each explicit reply is brought into view; desktop sticky nav and mobile bottom bar. */
+@media screen{
+ #coachResult,#coachZones>summary,.coach-quick>summary,#portraitCards{scroll-margin-top:86px}
+ .coach-response-head small{flex-basis:100%}
+ .coach-response-head .quiet-button{min-height:44px;margin:0;padding:7px 10px;font-size:13px;width:auto}
+ .coach-asked{font-weight:650;font-size:14px;line-height:1.45;margin:6px 0 12px;color:#234c42;overflow-wrap:anywhere;white-space:pre-wrap}
+ .coach-zone-observations{font-size:13px;line-height:1.45;padding-left:20px}
+ .coach-zone-observations li{margin:6px 0}
+ #coachResult:focus-visible,#portraitCards:focus-visible{outline:2px solid #086b59;outline-offset:3px}
+}
+@media screen and (max-width:759px){#coachResult,#coachZones>summary,.coach-quick>summary,#portraitCards{scroll-margin-top:10px}}
